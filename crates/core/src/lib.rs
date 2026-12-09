@@ -21,6 +21,7 @@ pub mod quiz;
 pub mod random;
 pub mod review;
 pub mod settings;
+pub mod sort;
 pub mod tally;
 pub mod test_index;
 pub mod text;

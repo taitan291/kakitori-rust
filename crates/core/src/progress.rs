@@ -156,7 +156,7 @@ pub fn nights_of<T: AnswerRecord>(
         }
     }
     let mut dates: Vec<String> = by_night.keys().cloned().collect();
-    dates.sort();
+    crate::sort::sort(&mut dates);
     let known_after = |date: Option<&String>| -> usize {
         let Some(date) = date else { return 0 };
         let upto = &sorted[..by_night[date]];
@@ -196,7 +196,7 @@ pub fn sort_refs<T: AnswerRecord>(list: Vec<&T>) -> Vec<&T> {
         .into_iter()
         .map(|a| (parse_date_ms(a.answered_at()).unwrap_or(f64::NAN), a))
         .collect();
-    keyed.sort_by(|(ta, a), (tb, b)| {
+    crate::sort::sort_by(&mut keyed, |(ta, a), (tb, b)| {
         let d = ta - tb;
         if d != 0.0 && !d.is_nan() {
             d.partial_cmp(&0.0).unwrap()
@@ -301,7 +301,7 @@ pub fn sort_items<T: Clone>(
         .enumerate()
         .map(|(i, s)| (i, value(stat(s))))
         .collect();
-    idx.sort_by(|(ia, va), (ib, vb)| {
+    crate::sort::sort_by(&mut idx, |(ia, va), (ib, vb)| {
         let d = va - vb;
         // JavaScript の `sign * (d || ia - ib)`（∞-∞ の NaN も位置の比較へ）
         let base = if d != 0.0 && !d.is_nan() {

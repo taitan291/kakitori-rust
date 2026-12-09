@@ -78,7 +78,7 @@ pub fn stats_by_word(attempts: &[VocabAttempt], words: &[Word]) -> Vec<WordStats
             }
         })
         .collect();
-    out.sort_by(|a, b| {
+    crate::sort::sort_by(&mut out, |a, b| {
         a.n.cmp(&b.n)
             .then_with(|| a.tally.question_id.cmp(&b.tally.question_id))
     });
@@ -198,20 +198,35 @@ pub struct GroupStats {
     pub size: usize,
 }
 
-/// 単語の番号の集まりについての集計
-pub fn stats_for_words(attempts: &[VocabAttempt], words: &[i64]) -> GroupStats {
+/// 問題ごとの (正解の数, 解答の数)
+fn counts_by_question(attempts: &[VocabAttempt]) -> HashMap<&str, (usize, usize)> {
+    let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
+    for a in attempts {
+        let c = counts.entry(a.question_id.as_str()).or_default();
+        c.0 += usize::from(a.correct);
+        c.1 += 1;
+    }
+    counts
+}
+
+/// 単語の番号の集まりについての集計（counts は counts_by_question）
+fn group_stats(counts: &HashMap<&str, (usize, usize)>, words: &[i64]) -> GroupStats {
     let ids: HashSet<String> = words.iter().map(|n| n.to_string()).collect();
-    let hit: Vec<&VocabAttempt> = attempts
-        .iter()
-        .filter(|a| ids.contains(&a.question_id))
-        .collect();
+    let (mut correct, mut total, mut tried) = (0, 0, 0);
+    for id in &ids {
+        if let Some(&(c, t)) = counts.get(id.as_str()) {
+            correct += c;
+            total += t;
+            tried += 1;
+        }
+    }
     GroupStats {
-        tally: tally(hit.iter().map(|a| a.correct)),
-        tried: hit
-            .iter()
-            .map(|a| a.question_id.as_str())
-            .collect::<HashSet<_>>()
-            .len(),
+        tally: Tally {
+            total,
+            correct,
+            rate: rate(correct, total),
+        },
+        tried,
         size: ids.len(),
     }
 }
@@ -225,15 +240,16 @@ pub struct TestStats {
 
 /// COCET のテストごと、小テストごとの集計
 pub fn stats_by_test(attempts: &[VocabAttempt], tests: &[CocetTest]) -> Vec<TestStats> {
+    let counts = counts_by_question(attempts);
     tests
         .iter()
         .map(|t| TestStats {
             test: t.clone(),
-            stats: stats_for_words(attempts, &cocet_test_words(t, None)),
+            stats: group_stats(&counts, &cocet_test_words(t, None)),
             quizzes: t
                 .quizzes
                 .iter()
-                .map(|q| (q.clone(), stats_for_words(attempts, &q.words)))
+                .map(|q| (q.clone(), group_stats(&counts, &q.words)))
                 .collect(),
         })
         .collect()

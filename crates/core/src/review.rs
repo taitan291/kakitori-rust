@@ -15,15 +15,24 @@ pub struct ReviewEntry {
 }
 
 /// 復習リスト。入った順を持つ（JavaScript の Map と同じ並び）
-#[derive(Debug, Clone, Default, PartialEq)]
+///
+/// 消した問題は order に穴（None）を残し、穴が増えたら詰める（消すたびに並びを詰めると記録が多いときに遅い）
+#[derive(Debug, Clone, Default)]
 pub struct ReviewList {
-    order: Vec<String>,
-    map: HashMap<String, ReviewEntry>,
+    order: Vec<Option<String>>,
+    /// 問題 → (order での位置, 中身)
+    map: HashMap<String, (usize, ReviewEntry)>,
+}
+
+impl PartialEq for ReviewList {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.entries().eq(other.entries())
+    }
 }
 
 impl ReviewList {
     pub fn get(&self, id: &str) -> Option<&ReviewEntry> {
-        self.map.get(id)
+        self.map.get(id).map(|(_, e)| e)
     }
     pub fn contains(&self, id: &str) -> bool {
         self.map.contains_key(id)
@@ -36,7 +45,7 @@ impl ReviewList {
     }
     /// 入った順（JavaScript の Map の順。消してまた入れたものは最後）
     pub fn entries(&self) -> impl Iterator<Item = &ReviewEntry> {
-        self.order.iter().filter_map(|id| self.map.get(id))
+        self.order.iter().flatten().filter_map(|id| self.get(id))
     }
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.entries().map(|e| e.question_id.as_str())
@@ -52,14 +61,27 @@ impl ReviewList {
         r
     }
     fn set(&mut self, e: ReviewEntry) {
-        if !self.map.contains_key(&e.question_id) {
-            self.order.push(e.question_id.clone());
+        if let Some(slot) = self.map.get_mut(&e.question_id) {
+            slot.1 = e;
+            return;
         }
-        self.map.insert(e.question_id.clone(), e);
+        self.order.push(Some(e.question_id.clone()));
+        self.map
+            .insert(e.question_id.clone(), (self.order.len() - 1, e));
     }
     fn delete(&mut self, id: &str) {
-        if self.map.remove(id).is_some() {
-            self.order.retain(|x| x != id);
+        let Some((pos, _)) = self.map.remove(id) else {
+            return;
+        };
+        self.order[pos] = None;
+        // 穴が半分を超えたら詰める
+        if self.order.len() > 32 && self.map.len() * 2 < self.order.len() {
+            self.order.retain(Option::is_some);
+            for (i, id) in self.order.iter().flatten().enumerate() {
+                if let Some(slot) = self.map.get_mut(id) {
+                    slot.0 = i;
+                }
+            }
         }
     }
 }
@@ -88,7 +110,7 @@ fn time_of(a: &dyn AnswerRecord) -> f64 {
 /// 解答記録を古い順に並べる（同時刻なら id 順で安定させる）
 pub fn sort_attempts<T: AnswerRecord>(attempts: &[T]) -> Vec<&T> {
     let mut keyed: Vec<(f64, &T)> = attempts.iter().map(|a| (time_of(a), a)).collect();
-    keyed.sort_by(|(ta, a), (tb, b)| {
+    crate::sort::sort_by(&mut keyed, |(ta, a), (tb, b)| {
         let d = ta - tb;
         // JavaScript の `d || idの比較`（NaN と 0 は id の比較へ）
         if d != 0.0 && !d.is_nan() {
@@ -159,4 +181,82 @@ pub fn review_breakdown(review: &ReviewList, graduate_streak: usize) -> Vec<usiz
         counts[e.streak] += 1;
     }
     counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Attempt, Mode};
+
+    /// 前の作り（消すたびに並びを詰める）。並びと中身が同じになるかを比べる
+    fn reference(sorted: &[&Attempt], graduate: usize) -> Vec<ReviewEntry> {
+        let mut order: Vec<String> = Vec::new();
+        let mut map: HashMap<String, ReviewEntry> = HashMap::new();
+        let mut wrongs: HashMap<String, usize> = HashMap::new();
+        for a in sorted {
+            let q = a.question_id.clone();
+            if !a.correct {
+                let w = wrongs.entry(q.clone()).or_insert(0);
+                *w += 1;
+                if !map.contains_key(&q) {
+                    order.push(q.clone());
+                }
+                map.insert(
+                    q.clone(),
+                    ReviewEntry {
+                        question_id: q,
+                        streak: 0,
+                        wrong_count: *w,
+                    },
+                );
+                continue;
+            }
+            let Some(e) = map.get(&q).cloned() else {
+                continue;
+            };
+            if e.streak + 1 >= graduate {
+                map.remove(&q);
+                order.retain(|x| *x != q);
+            } else {
+                map.insert(
+                    q,
+                    ReviewEntry {
+                        streak: e.streak + 1,
+                        ..e
+                    },
+                );
+            }
+        }
+        order.iter().map(|q| map[q].clone()).collect()
+    }
+
+    #[test]
+    fn same_as_reference() {
+        let mut seed = 12345u64;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize
+        };
+        for questions in [3, 20, 200] {
+            let attempts: Vec<Attempt> = (0..5000)
+                .map(|i| Attempt {
+                    id: format!("a{i:05}"),
+                    question_id: format!("1-{}", next() % questions),
+                    session_id: format!("s{}", i / 10),
+                    mode: Mode::Normal,
+                    correct: next() % 3 != 0,
+                    answered_at: format!("2026-01-01T00:{:02}:{:02}.000Z", (i / 60) % 60, i % 60),
+                    extra: Default::default(),
+                })
+                .collect();
+            let sorted = sort_attempts(&attempts);
+            for graduate in [1, 2, 3] {
+                let got: Vec<ReviewEntry> = compute_review_sorted(&sorted, graduate)
+                    .entries()
+                    .cloned()
+                    .collect();
+                assert_eq!(got, reference(&sorted, graduate), "{questions} {graduate}");
+            }
+        }
+    }
 }

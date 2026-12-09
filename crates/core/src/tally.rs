@@ -122,7 +122,7 @@ pub fn pick_weak<T: WeakKey + Clone>(
         .filter(|s| s.total() >= min_attempts && s.wrong() > 0)
         .cloned()
         .collect();
-    out.sort_by(|a, b| {
+    crate::sort::sort_by(&mut out, |a, b| {
         last_wrong(b.history())
             .cmp(&last_wrong(a.history()))
             .then_with(|| cmp_f64(a.rate(), b.rate()))

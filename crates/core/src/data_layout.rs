@@ -260,7 +260,7 @@ pub fn parse_cocet_test_json(
             f64::INFINITY
         }
     };
-    quizzes.sort_by(|a, b| {
+    crate::sort::sort_by(&mut quizzes, |a, b| {
         num(&a.name)
             .partial_cmp(&num(&b.name))
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -386,8 +386,8 @@ pub fn build_data(files: &BTreeMap<String, String>) -> BuiltData {
         }
     }
 
-    kanji.sort_by(|a, b| compare_tests(&a.info, &b.info));
-    coset.sort_by(|a, b| compare_tests(&a.info, &b.info));
+    crate::sort::sort_by(&mut kanji, |a, b| compare_tests(&a.info, &b.info));
+    crate::sort::sort_by(&mut coset, |a, b| compare_tests(&a.info, &b.info));
     // 回のキーは JavaScript と同じ並び（整数は小さい順）
     let questions = js_ordered(&Value::Object(questions));
     BuiltData {

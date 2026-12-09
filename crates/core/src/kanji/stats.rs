@@ -53,7 +53,7 @@ pub fn stats_by_question(attempts: &[Attempt], questions: &[Question]) -> Vec<Qu
             QuestionStats { tally: s, question }
         })
         .collect();
-    out.sort_by(|a, b| {
+    crate::sort::sort_by(&mut out, |a, b| {
         let oa = order
             .get(a.tally.question_id.as_str())
             .copied()

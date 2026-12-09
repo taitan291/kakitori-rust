@@ -98,7 +98,7 @@ pub fn parse_words(raw: &Value) -> ParseWordsResult {
             ipa: ipa.filter(|s| !s.is_empty()),
         });
     }
-    words.sort_by_key(|w| w.n);
+    crate::sort::sort_by_key(&mut words, |w| w.n);
     ParseWordsResult { words, errors }
 }
 
@@ -332,7 +332,9 @@ pub fn make_choices(
     };
     let pos = part_of_speech(&w.ja);
     let mut in_range = shuffle(range_words, rng);
-    in_range.sort_by_key(|x| std::cmp::Reverse(part_of_speech(&x.ja) == pos));
+    crate::sort::sort_by_key(&mut in_range, |x| {
+        std::cmp::Reverse(part_of_speech(&x.ja) == pos)
+    });
     take(&in_range, &mut out);
     if out.len() < others {
         let ns: HashSet<i64> = range_words.iter().map(|x| x.n).collect();
@@ -341,7 +343,7 @@ pub fn make_choices(
             .filter(|c| !ns.contains(&c.n))
             .cloned()
             .collect();
-        rest.sort_by_key(|x| (x.n - w.n).abs());
+        crate::sort::sort_by_key(&mut rest, |x| (x.n - w.n).abs());
         take(&rest, &mut out);
     }
     let mut all = vec![w.clone()];

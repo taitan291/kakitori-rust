@@ -37,12 +37,6 @@ fn to_value<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-fn parse_all<T: DeserializeOwned>(list: Vec<Value>) -> Vec<T> {
-    list.into_iter()
-        .filter_map(|v| serde_json::from_value(v).ok())
-        .collect()
-}
-
 /// 記録（解答と回）。漢字・英単語で同じ形の保存先
 pub struct Records<S, A> {
     pub sessions: Vec<S>,
@@ -53,8 +47,8 @@ async fn load_records<S: DeserializeOwned, A: DeserializeOwned>(
     name: &'static str,
 ) -> Result<Records<S, A>> {
     let d = db(name).await?;
-    let attempts = parse_all(idb::get_all(&d, "attempts").await?);
-    let sessions = parse_all(idb::get_all(&d, "sessions").await?);
+    let attempts = idb::get_all(&d, "attempts").await?;
+    let sessions = idb::get_all(&d, "sessions").await?;
     Ok(Records { sessions, attempts })
 }
 

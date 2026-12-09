@@ -50,7 +50,7 @@ pub fn js_key_order(map: &serde_json::Map<String, Value>) -> Vec<(&String, &Valu
             && k.parse::<u64>().map(|n| n < 4_294_967_295).unwrap_or(false)
     };
     let mut ints: Vec<(&String, &Value)> = map.iter().filter(|(k, _)| is_index(k)).collect();
-    ints.sort_by_key(|(k, _)| k.parse::<u64>().unwrap_or(0));
+    crate::sort::sort_by_key(&mut ints, |(k, _)| k.parse::<u64>().unwrap_or(0));
     let rest = map.iter().filter(|(k, _)| !is_index(k));
     ints.into_iter().chain(rest).collect()
 }
@@ -123,7 +123,9 @@ pub fn parse_questions(raw: &Value) -> ParseResult {
             errors.push(format!("{}: IDが重複しています", q.id));
         }
     }
-    questions.sort_by(|a, b| compare_refs(&QuestionRef::of(a), &QuestionRef::of(b)));
+    crate::sort::sort_by(&mut questions, |a, b| {
+        compare_refs(&QuestionRef::of(a), &QuestionRef::of(b))
+    });
     ParseResult { questions, errors }
 }
 

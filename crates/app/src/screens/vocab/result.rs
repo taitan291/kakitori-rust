@@ -81,7 +81,7 @@ pub fn ResultScreen() -> impl IntoView {
                 .as_ref()
                 .map(|r| r.wrong.iter().filter_map(|n| words().get_n(*n)).collect())
                 .unwrap_or_default();
-            v.sort_by_key(|w| w.n);
+            kakitori_core::sort::sort_by_key(&mut v, |w| w.n);
             v
         })
     });

@@ -207,8 +207,8 @@ pub fn parse_test_index(raw: &Value) -> TestIndex {
             .collect();
         coset.push(CocetTest { info: t, quizzes });
     }
-    kanji.sort_by(|a, b| compare_tests(&a.info, &b.info));
-    coset.sort_by(|a, b| compare_tests(&a.info, &b.info));
+    crate::sort::sort_by(&mut kanji, |a, b| compare_tests(&a.info, &b.info));
+    crate::sort::sort_by(&mut coset, |a, b| compare_tests(&a.info, &b.info));
     TestIndex { kanji, coset }
 }
 
@@ -277,7 +277,7 @@ pub fn quiz_label(name: &str, date: Option<&str>) -> String {
 /// 番号の一覧を短く書く（例: [1,2,3,5] → "1〜3, 5"）
 pub fn format_word_list(words: &[i64]) -> String {
     let mut sorted = words.to_vec();
-    sorted.sort();
+    crate::sort::sort(&mut sorted);
     let mut parts = Vec::new();
     let mut i = 0;
     while i < sorted.len() {
@@ -307,7 +307,7 @@ pub struct RoundGroup {
 pub fn group_rounds_by_test(rounds: &[i64], tests: &[KanjiTest]) -> Vec<RoundGroup> {
     let mut left: BTreeSet<i64> = rounds.iter().copied().collect();
     let mut sorted: Vec<&KanjiTest> = tests.iter().collect();
-    sorted.sort_by(|a, b| compare_tests(&b.info, &a.info));
+    crate::sort::sort_by(&mut sorted, |a, b| compare_tests(&b.info, &a.info));
     let mut groups = Vec::new();
     for test in sorted {
         let mut mine: Vec<i64> = test
@@ -316,7 +316,7 @@ pub fn group_rounds_by_test(rounds: &[i64], tests: &[KanjiTest]) -> Vec<RoundGro
             .copied()
             .filter(|r| left.contains(r))
             .collect();
-        mine.sort();
+        crate::sort::sort(&mut mine);
         for r in &mine {
             left.remove(r);
         }

@@ -1,0 +1,4 @@
+# ブラウザ向け（wasm32）のビルドだけの設定
+[target.wasm32-unknown-unknown]
+# Leptos の部品の型を消して AnyView にする。同じ形のコードが型ごとに増えず、wasm が約2割小さくなる
+rustflags = ["--cfg", "erase_components"]

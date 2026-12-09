@@ -153,7 +153,7 @@ pub fn ListScreen() -> impl IntoView {
                 .into_values()
                 .filter(|(_, x)| blank_info(x).is_some())
                 .collect();
-            v.sort_by_key(|(o, _)| *o);
+            kakitori_core::sort::sort_by_key(&mut v, |(o, _)| *o);
             v.into_iter().map(|(_, x)| x).collect::<Vec<Word>>()
         })
     });

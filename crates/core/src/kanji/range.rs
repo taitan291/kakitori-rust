@@ -51,7 +51,7 @@ fn span_label(s: &Span) -> String {
 /// 範囲の短い説明（例: "第49回5番〜第50回3番、第53回"）
 pub fn describe_range(range: &RangeSpec) -> String {
     let mut rounds = range.rounds.clone();
-    rounds.sort();
+    crate::sort::sort(&mut rounds);
     let parts: Vec<String> = range
         .spans
         .iter()

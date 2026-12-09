@@ -1,6 +1,10 @@
 //! 英単語のデータ・解答記録・結果・手書き以外のモードの回（前の版の state/vocab/*）
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+
+use futures::FutureExt;
+use futures::future::{LocalBoxFuture, Shared};
 
 use kakitori_core::backup::MergePlan;
 use kakitori_core::config::GRADUATE_STREAK;
@@ -180,11 +184,29 @@ global!(
     }
 );
 
+type SharedLoad = Shared<LocalBoxFuture<'static, Result<(), String>>>;
+
+thread_local! {
+    /// 読み込み中の記録（いくつかの画面から同時に呼ばれても IndexedDB は1回だけ読む）
+    static VOCAB_LOADING: RefCell<Option<SharedLoad>> = const { RefCell::new(None) };
+}
+
 impl VocabHistory {
     pub async fn load(self) -> Result<(), String> {
         if self.loaded.get_untracked() {
             return Ok(());
         }
+        let running = VOCAB_LOADING.with(|l| {
+            l.borrow_mut()
+                .get_or_insert_with(|| self.load_once().boxed_local().shared())
+                .clone()
+        });
+        let r = running.await;
+        VOCAB_LOADING.with(|l| l.borrow_mut().take());
+        r
+    }
+
+    async fn load_once(self) -> Result<(), String> {
         let h = repos::load_vocab_history().await?;
         if self.loaded.get_untracked() {
             return Ok(());

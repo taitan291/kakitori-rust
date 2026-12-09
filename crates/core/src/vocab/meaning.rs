@@ -386,7 +386,9 @@ pub fn context_hits(ja: &str, exja: &str) -> Vec<Span> {
         return vec![];
     }
     let mut hits = find_context(ja, exja).1;
-    hits.sort_by(|a, b| a.start.cmp(&b.start).then(b.length.cmp(&a.length)));
+    crate::sort::sort_by(&mut hits, |a, b| {
+        a.start.cmp(&b.start).then(b.length.cmp(&a.length))
+    });
     let mut out: Vec<Span> = Vec::new();
     for h in hits {
         if let Some(prev) = out.last()

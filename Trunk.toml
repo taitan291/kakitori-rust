@@ -4,6 +4,8 @@
 [build]
 target = "index.html"
 dist = "dist"
+# 本番のビルドでは JS・CSS・HTML を縮める
+minify = "on_release"
 
 [tools]
 tailwindcss = "4.1.18"

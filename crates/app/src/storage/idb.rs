@@ -96,13 +96,24 @@ pub async fn open_records_db(name: &str) -> Result<IdbDatabase> {
     v?.dyn_into::<IdbDatabase>().map_err(err)
 }
 
-/// ストアの中身を全部読む
-pub async fn get_all(db: &IdbDatabase, store: &str) -> Result<Vec<Value>> {
+/// ストアの中身を全部読む。読めない記録は飛ばす。
+/// 全部を1つの JSON の文字列にしてから読む（1件ずつ JavaScript と行き来すると、記録が多いとき遅い）
+pub async fn get_all<T: serde::de::DeserializeOwned>(
+    db: &IdbDatabase,
+    store: &str,
+) -> Result<Vec<T>> {
     let tx = db.transaction_with_str(store).map_err(err)?;
     let s = tx.object_store(store).map_err(err)?;
     let v = wait(&s.get_all().map_err(err)?).await?;
-    let arr: js_sys::Array = v.dyn_into().map_err(err)?;
-    Ok(arr.iter().filter_map(|x| to_json(&x)).collect())
+    let json = js_sys::JSON::stringify(&v)
+        .ok()
+        .and_then(|s| s.as_string())
+        .unwrap_or_default();
+    let raws: Vec<&serde_json::value::RawValue> = serde_json::from_str(&json).unwrap_or_default();
+    Ok(raws
+        .into_iter()
+        .filter_map(|r| serde_json::from_str(r.get()).ok())
+        .collect())
 }
 
 /// キーで1つ読む

@@ -76,7 +76,7 @@ pub fn RangePicker(
             cur.retain(|x| *x != r);
         } else {
             cur.push(r);
-            cur.sort();
+            kakitori_core::sort::sort(&mut cur);
         }
         with_rounds(cur);
     };
@@ -94,7 +94,7 @@ pub fn RangePicker(
         });
         if on {
             rest.extend(group);
-            rest.sort();
+            kakitori_core::sort::sort(&mut rest);
         }
         with_rounds(rest);
     };

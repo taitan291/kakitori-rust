@@ -72,7 +72,7 @@ pub fn priority_ids(
 /// 選んだ中の順番はランダムにする。同じ優先度の中ではランダム。
 pub fn pick_review(entries: &[ReviewEntry], count: usize, rng: &mut dyn Rng) -> Vec<String> {
     let mut prioritized = shuffle(entries, rng);
-    prioritized.sort_by(|a, b| {
+    crate::sort::sort_by(&mut prioritized, |a, b| {
         a.streak
             .cmp(&b.streak)
             .then(b.wrong_count.cmp(&a.wrong_count))

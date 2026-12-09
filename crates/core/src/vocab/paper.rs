@@ -64,7 +64,9 @@ fn distractors(
     };
     let poss: HashSet<&str> = answers.iter().map(|w| part_of_speech(&w.ja)).collect();
     let mut list = shuffle(range_words, rng);
-    list.sort_by_key(|x| std::cmp::Reverse(poss.contains(part_of_speech(&x.ja))));
+    crate::sort::sort_by_key(&mut list, |x| {
+        std::cmp::Reverse(poss.contains(part_of_speech(&x.ja)))
+    });
     take(&list, &mut out);
     if out.len() < count {
         let center = answers.first().map_or(0, |w| w.n);
@@ -74,7 +76,7 @@ fn distractors(
             .filter(|c| !in_range.contains(&c.n))
             .cloned()
             .collect();
-        rest.sort_by_key(|x| (x.n - center).abs());
+        crate::sort::sort_by_key(&mut rest, |x| (x.n - center).abs());
         take(&rest, &mut out);
     }
     out
