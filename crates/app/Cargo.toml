@@ -34,4 +34,5 @@ features = [
   "EventListenerOptions", "Path2d", "CanvasWindingRule", "FocusOptions",
   "DomRectReadOnly", "VisibilityState", "ServiceWorkerState", "RequestCache", "RequestCredentials", "MediaQueryListEvent",
   "HtmlLabelElement", "HtmlOptionElement", "InputEvent", "FocusEvent", "HtmlFormElement", "IdbIndex",
+    "HtmlDetailsElement",
 ]

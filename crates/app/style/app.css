@@ -36,3 +36,11 @@ body {
     system-ui, "Segoe UI", "Lucida Grande", "Noto Sans", "DejaVu Sans",
     sans-serif;
 }
+
+/* 英単語のホームの「範囲」「出す単語」の開け閉め（開いているときは › を下向きに） */
+.vocab-home details[open] > summary .chev {
+  transform: rotate(90deg);
+}
+.vocab-home summary::-webkit-details-marker {
+  display: none;
+}

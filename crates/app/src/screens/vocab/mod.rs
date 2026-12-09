@@ -1,9 +1,31 @@
-//! 英単語の画面
+//! 英単語の画面（仕様書 13 章）
+
+mod answer;
+mod grading;
+mod home;
+mod list;
+mod parts;
+mod result;
+mod sheet;
+mod sheet_screen;
+mod start;
+mod stats;
+mod study;
 
 use leptos::prelude::*;
 
 use crate::state::router::Route;
 
-pub fn screen(_r: Route) -> AnyView {
-    view! { <p>"準備中"</p> }.into_any()
+/// 英単語の画面を選ぶ
+pub fn screen(r: Route) -> AnyView {
+    match r {
+        Route::EnStudy => view! { <study::StudyScreen /> }.into_any(),
+        Route::EnWrite => view! { <answer::AnswerScreen /> }.into_any(),
+        Route::EnSheet => view! { <sheet_screen::SheetScreen /> }.into_any(),
+        Route::EnGrade => view! { <grading::GradingScreen /> }.into_any(),
+        Route::EnResult => view! { <result::ResultScreen /> }.into_any(),
+        Route::EnList => view! { <list::ListScreen /> }.into_any(),
+        Route::EnStats => view! { <stats::StatsScreen /> }.into_any(),
+        _ => view! { <home::HomeScreen /> }.into_any(),
+    }
 }

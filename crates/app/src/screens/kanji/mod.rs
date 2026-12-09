@@ -1,6 +1,6 @@
 //! 漢字の画面
 
-mod answer;
+pub(crate) mod answer;
 mod home;
 mod list;
 mod practice;
