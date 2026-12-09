@@ -54,7 +54,7 @@ pub fn HandwritingCanvas(
     #[prop(into)] width: Signal<f64>,
     #[prop(into)] pen_only: Signal<bool>,
     #[prop(into)] on_change: Callback<Vec<Op>>,
-    #[prop(default = "手書きの欄")] label: &'static str,
+    #[prop(into, default = "手書きの欄".to_string())] label: String,
     /// 高さ ÷ 幅。1 は正方形（漢字）、英単語は横長
     #[prop(default = 1.0)]
     aspect: f64,
@@ -145,7 +145,7 @@ pub fn InkView(
     /// 幅（CSS px）
     #[prop(into)]
     size: Signal<f64>,
-    #[prop(default = "自分の手書き")] label: &'static str,
+    #[prop(into, default = "自分の手書き".to_string())] label: String,
     #[prop(default = 1.0)] aspect: f64,
     #[prop(optional)] guide: bool,
     /// 枠と白い背景なし（紙面の上に重ねるとき）

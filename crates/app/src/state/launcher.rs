@@ -66,7 +66,7 @@ impl Launcher {
                 spawn(async move {
                     let q = vocab_quiz();
                     q.start_vocab(&paper, range, review, sheet).await;
-                    go(q.route(), false);
+                    go(untrack(|| q.route()), false);
                 })
             }),
         );

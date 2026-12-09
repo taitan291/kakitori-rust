@@ -601,7 +601,7 @@ impl HwQuiz {
 
     /// 今の回の状態に合う画面
     pub fn route(self) -> Route {
-        let step = self.step_untracked();
+        let step = self.step();
         match self.kind {
             QuizKind::Kanji => match step {
                 QuizStep::Answering => Route::Answer,
@@ -611,7 +611,7 @@ impl HwQuiz {
             },
             QuizKind::Vocab => match step {
                 QuizStep::Answering => {
-                    if self.sheet.with_untracked(Option::is_some) {
+                    if self.sheet.with(Option::is_some) {
                         Route::EnSheet
                     } else {
                         Route::EnWrite

@@ -1,7 +1,147 @@
-//! 画面
+//! 画面（前の版の src/screens と App.svelte）
+
+pub mod common;
+pub mod kanji;
+pub mod ui;
+pub mod vocab;
+
 use leptos::prelude::*;
+
+use crate::components::{Dialog, LoadGate, btn};
+use crate::state::kanji::{history, questions};
+use crate::state::launcher::launcher;
+use crate::state::quiz::{kanji_quiz, vocab_quiz};
+use crate::state::router::{self, Route, current};
+use crate::state::vocab::{vocab_history, words};
+use crate::state::{LoadStatus, spawn};
+use crate::storage::repos::request_persist;
 
 #[component]
 pub fn App() -> impl IntoView {
-    view! { <p>"kakitori"</p> }
+    let startup_error = RwSignal::new(String::new());
+    let vocab_error = RwSignal::new(String::new());
+    let vocab_started = StoredValue::new(false);
+
+    spawn(async move {
+        let (h, p, ()) = futures::join!(history().load(), kanji_quiz().check_pending(), questions().load());
+        if let Err(e) = h.and(p) {
+            startup_error.set(e);
+            return;
+        }
+        // 漢字の画面を開いていて未完了の回があれば、漢字のホームで「再開 / 破棄」を聞く（仕様書 4.4）
+        let r = router::current_untracked();
+        if kanji_quiz().pending.with_untracked(Option::is_some) && r != Route::Top && !r.is_vocab() {
+            router::go(Route::Home, true);
+        }
+        spawn(request_persist());
+        // 英単語の記録も読んでおく（JSONの書き出しに入れるため。データ本体は英単語の画面で読む）
+        spawn(async {
+            let _ = vocab_history().load().await;
+        });
+    });
+
+    // 英単語のデータと記録は、英単語の画面を開いたときに読み込む
+    Effect::new(move |_| {
+        if !current().is_vocab() || vocab_started.get_value() {
+            return;
+        }
+        vocab_started.set_value(true);
+        spawn(async move {
+            let (h, p, ()) = futures::join!(vocab_history().load(), vocab_quiz().check_pending(), words().load());
+            if let Err(e) = h.and(p) {
+                vocab_error.set(e);
+                return;
+            }
+            // 途中の書き取りがあれば、英単語のホームで「再開 / 破棄」を聞く
+            if vocab_quiz().pending.with_untracked(Option::is_some) && router::current_untracked() != Route::En {
+                router::go(Route::En, true);
+            }
+        });
+    });
+
+    let q = questions();
+    let kanji_ready = Memo::new(move |_| q.status.get() == LoadStatus::Ready && history().loaded.get());
+    let kanji_error = Memo::new(move |_| {
+        let e = startup_error.get();
+        if !e.is_empty() {
+            return e;
+        }
+        match q.status.get() {
+            LoadStatus::Error(m) => m,
+            _ => String::new(),
+        }
+    });
+    let w = words();
+    let vocab_ready = Memo::new(move |_| w.status.get() == LoadStatus::Ready && vocab_history().loaded.get());
+    let vocab_err = Memo::new(move |_| {
+        let e = vocab_error.get();
+        if !e.is_empty() {
+            return e;
+        }
+        match w.status.get() {
+            LoadStatus::Error(m) => m,
+            _ => String::new(),
+        }
+    });
+
+    // 漢字のテストを1つも選んでいないときは、出題・復習・練習・一覧・統計を開かずにホームへ戻す
+    Effect::new(move |_| {
+        let r = current();
+        if kanji_ready.get()
+            && q.none_selected.get()
+            && matches!(r, Route::Setup | Route::Review | Route::Practice | Route::List | Route::Stats)
+        {
+            router::go(Route::Home, true);
+        }
+    });
+
+    // 「途中の回があります」の確認は、出した画面の上だけで聞く。別の画面へ移ったら閉じる
+    Effect::new(move |_| {
+        current();
+        untrack(|| launcher().cancel());
+    });
+
+    let l = launcher();
+    let noun = move || l.waiting.with(|w| w.map(|w| w.noun).unwrap_or("回"));
+    view! {
+        {move || {
+            let r = current();
+            if r == Route::Top {
+                view! { <common::TopScreen /> }.into_any()
+            } else if r.is_vocab() {
+                view! {
+                    <LoadGate error=vocab_err error_title="英単語のデータを読み込めませんでした" ready=vocab_ready>
+                        {move || vocab::screen(r)}
+                    </LoadGate>
+                }
+                    .into_any()
+            } else {
+                view! {
+                    <LoadGate error=kanji_error error_title="漢字のデータを読み込めませんでした" ready=kanji_ready>
+                        {move || kanji::screen(r)}
+                    </LoadGate>
+                }
+                    .into_any()
+            }
+        }}
+        <Dialog
+            open=Signal::derive(move || l.waiting.with(Option::is_some))
+            title=Signal::derive(move || format!("途中の{}があります", noun()))
+            actions=move || {
+                view! {
+                    <button class=btn::SECONDARY on:click=move |_| l.cancel()>
+                        "やめる"
+                    </button>
+                    <button class=btn::DANGER on:click=move |_| l.confirm()>
+                        "破棄して始める"
+                    </button>
+                }
+            }
+        >
+            {move || {
+                let n = noun();
+                format!("採点が終わっていない{n}があります。破棄して新しく始めますか？（破棄した{n}は統計に記録されません）")
+            }}
+        </Dialog>
+    }
 }

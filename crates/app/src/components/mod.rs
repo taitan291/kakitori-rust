@@ -89,7 +89,7 @@ pub fn Dialog(
     #[prop(into)] open: Signal<bool>,
     #[prop(into)] title: Signal<String>,
     #[prop(optional)] children: Option<ChildrenFn>,
-    actions: ChildrenFn,
+    #[prop(into)] actions: ViewFn,
 ) -> impl IntoView {
     let children = StoredValue::new(children);
     let actions = StoredValue::new(actions);
@@ -106,7 +106,7 @@ pub fn Dialog(
                         {move || title.get()}
                     </h2>
                     {children.with_value(|c| c.as_ref().map(|c| view! { <div class="mb-4 text-stone-700">{c()}</div> }))}
-                    <div class="flex flex-wrap justify-end gap-2">{actions.with_value(|a| a())}</div>
+                    <div class="flex flex-wrap justify-end gap-2">{move || actions.with_value(|a| a.run())}</div>
                 </div>
             </div>
         </Show>
