@@ -179,14 +179,13 @@ pub fn StudyScreen() -> impl IntoView {
                     spawn(async move { st.give_up().await });
                 }
             }
-            Some(_) => {
-                if matches!(k.as_str(), "Enter" | " " | "ArrowRight") && !on_btn {
-                    e.prevent_default();
-                    if !e.repeat() {
-                        next();
-                    }
+            Some(_) if matches!(k.as_str(), "Enter" | " " | "ArrowRight") && !on_btn => {
+                e.prevent_default();
+                if !e.repeat() {
+                    next();
                 }
             }
+            Some(_) => {}
             None => {}
         }
     });

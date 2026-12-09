@@ -1,5 +1,13 @@
 //! kakitori の画面（Leptos、ブラウザで動く）
 
+// 画面の大きさは前の版（JavaScript の Math.min・Math.max）と同じ順で決める。
+// コールバックの型と view! の中のクロージャは Leptos の書き方に合わせる
+#![allow(
+    clippy::manual_clamp,
+    clippy::type_complexity,
+    clippy::redundant_closure
+)]
+
 mod components;
 mod dom;
 mod handwriting;

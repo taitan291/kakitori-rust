@@ -71,17 +71,14 @@ pub fn HomeScreen() -> impl IntoView {
     let vs = vocab_settings();
     let quiz = vocab_quiz();
 
-    let initial = sanitize_vocab_range(
-        vs.with_untracked(|s| s.range.clone()),
-        w.max.get_untracked(),
-    );
+    let initial = sanitize_vocab_range(vs.with_untracked(|s| s.range), w.max.get_untracked());
     let from_text = RwSignal::new(initial.from.to_string());
     let to_text = RwSignal::new(initial.to.to_string());
     let notice = RwSignal::new(String::new());
 
     let parsed =
         Memo::new(move |_| parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
-    let range = Memo::new(move |_| parsed.get().unwrap_or_else(|_| initial.clone()));
+    let range = Memo::new(move |_| parsed.get().unwrap_or(initial));
     // 範囲を定期テスト（小テストの組み合わせ）で決めるとき（仕様書 9.6）。テストをまたいで選べる
     let picks = Memo::new(move |_| {
         if w.tests.with(Vec::is_empty) {
@@ -174,7 +171,7 @@ pub fn HomeScreen() -> impl IntoView {
     // 正しい範囲になったら保存する（次に開いたときに復元）
     Effect::new(move |_| {
         let Ok(r) = parsed.get() else { return };
-        let saved = vs.with_untracked(|s| s.range.clone());
+        let saved = vs.with_untracked(|s| s.range);
         if saved.as_ref().map(|s| (s.from, s.to)) != Some((r.from, r.to)) {
             update_vocab_settings(|s| s.range = Some(r));
         }

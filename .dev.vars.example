@@ -1,0 +1,2 @@
+AUTH_PASSWORD=dev
+AUTH_SECRET=dev-secret-change-me

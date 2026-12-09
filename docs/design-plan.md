@@ -1,0 +1,280 @@
+# kakitori 設計書（設計・実装計画書）
+
+最終更新: 2026-12-09（Rust・Leptos に移した）
+仕様: [spec.md](./spec.md)
+
+この文書は、仕様書をどう作っているかをまとめたものです。**技術の選択、ファイル構成、モジュール構成、開発の進め方**を書きます。コードのコメントの「設計計画書 4.2」などは、この文書の章の番号を指します（番号は前の版から変えていません）。
+
+2026-12-09 に、Vite＋Svelte の前の版（`taitan291/kakitori`）を Rust ＋ Leptos に移しました（ユーザー指示）。画面・動き・保存の形・ログインは前の版と同じで、前の版の E2E（Playwright）をそのまま通しています。前の版の作業の記録は、前のリポジトリの git の履歴と PR を見てください。
+
+---
+
+## 1. 設計の方針
+
+1. **画面とロジックを分ける。** 復習の計算、統計の集計、JSONの統合、出題の選び方、紙面の配置などは、画面にもブラウザにも依存しない Rust（`crates/core`）として書く。手元で `cargo test` でき、画面を作り直してもロジックはそのまま使える。
+2. **保存するのは生データだけ。** 解答記録 `attempts` と回の記録 `sessions` だけを保存し、統計・復習リスト・苦手な漢字は毎回そこから計算する（仕様書 5.1、6.4）。
+3. **依存の向きを一方通行にする。** 「画面 → 状態 → ロジック」「保存 → ロジックの型」の向きだけを許す。`kakitori-core` は Leptos も web-sys も知らない（クレートを分けて、コンパイラーに守らせる）。
+4. **漢字と英単語は同じ作りにする。** 画面は `screens/kanji/` と `screens/vocab/`、状態は `state/kanji.rs` と `state/vocab.rs`、計算は `core/src/kanji/` と `core/src/vocab/` に分け、両方で使う部品は `components/` に置く。
+5. **前の版と同じ結果にする。** 浮動小数の計算の順番、乱数の使い方、文字の正規化（NFKC）、日付の扱いを前の版の JavaScript に合わせる。`crates/core/tests/parity.rs` で前の版の関数の出力と比べる。
+6. **リファクタは「振る舞いを変えない変更」として別に行う。** 機能追加と混ぜない（第5章）。
+
+---
+
+## 2. 技術の選択
+
+仕様書で決まっているもの: Tailwind CSS、flake.nix（flake-parts、treefmt、pre-commit フック）、Cloudflare Pages＋Pages Functions。2026-12-09 から Rust ＋ Leptos（仕様書 10.2）。
+
+| 項目 | 選択 | 理由・前の版との違い |
+| --- | --- | --- |
+| 言語 | Rust（edition 2024、`rust-toolchain.toml` の stable） | データ形式（解答記録、バックアップJSON）の取り違えを型で防ぐ |
+| 画面 | Leptos 0.8（CSR。WebAssembly にしてブラウザで動かす） | 前の版は Svelte 5。signal（`RwSignal`・`Memo`）で状態を持つ |
+| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
+| 画面の切り替え | 自前の小さなハッシュルーター（`#/kanji`、`#/en/list` など。`state/router.rs`） | 前の版と同じ。同じ画面への移動では画面を作り直さない |
+| IndexedDB | 自前の小さな包み（`storage/idb.rs`、web-sys） | 前の版は `idb` ライブラリ。名前・版・ストアは同じ |
+| 手書きの線 | perfect-freehand（MIT）の getStroke を Rust に移したもの（`core/src/freehand.rs`） | 計算の順番も元の v1.2.2 と同じで、同じ線になる |
+| 紙面と PDF | 紙面は SVG、PDF は canvas に描いた画像を自前で1ページずつ貼る（`core/src/pdf.rs`） | 前の版と同じ考え（panzoom 系・pdf-lib は使わない） |
+| 文字とアイコン | Noto Sans JP と Material Symbols を同梱。フォントはビルドのときに、このサイトに出る文字だけに減らす（`crates/build/src/fonts.rs`）。npm の `@fontsource-variable/noto-sans-jp` と `harfbuzzjs`（HarfBuzz の hb-subset の WebAssembly）をビルドのときに取ってきて、wasmi で動かす。woff2 は `woofwoof` | 前の版の `subset-font` と同じ HarfBuzz なので、字の形・太さの軸・縦書きの字形は元のまま。アイコンの SVG は `crates/app/icons/` に小さくしたものを置く |
+| PWA | 自前の sw.js（`crates/build/src/sw.rs` が版つきで作る） | 前の版は `vite-plugin-pwa`（Workbox）。キャッシュの方針は同じ（4.2 の「PWA と Service Worker」） |
+| ログイン | Pages Functions（`functions/_middleware.js`）から、Rust（`crates/auth`）を WebAssembly にしたものを呼ぶ | 前の版は TypeScript。Cookie の形は同じで、前の版でしたログインはそのまま使える |
+| 単体テスト | `cargo test`（`kakitori-core`・`kakitori-build`・`kakitori-auth`） | 前の版は Vitest |
+| 画面のテスト | Playwright（`e2e/`。前の版のテストをそのまま使う。iPad・iPhone・PC の大きさ） | 出題〜採点の一連の流れを自動で確認する |
+| 静的チェック | clippy（`-D warnings`） | 依存の向きはクレートの分け方で守る（4.3） |
+| 整形 | rustfmt、Nix は nixfmt、JS・YAML は Prettier（treefmt） | |
+| Node.js | 22（`.nvmrc`。E2E だけで使う） | |
+
+---
+
+## 3. ファイル構成
+
+```
+kakitori-rust/                    ← GitHubリポジトリ（公開）
+├── flake.nix                     ← flake-parts。devShell（Rust・Trunk・Node.js・wrangler）、treefmt、pre-commit
+├── Cargo.toml、Cargo.lock        ← ワークスペース
+├── rust-toolchain.toml           ← Rust の版（wasm32-unknown-unknown つき）
+├── Trunk.toml                    ← ビルドの設定とフック
+├── index.html                    ← Trunk の入口（CSS・wasm・コピーするファイル）
+├── .nvmrc                        ← E2E 用の Node.js の版
+├── README.md、LICENSE
+│
+├── crates/
+│   ├── core/                     ← kakitori-core: 画面に依存しない計算（4.2 の domain）
+│   │   ├── src/                  ← types・quiz・review・picker・backup・progress・tally・ink・freehand・pdf・…
+│   │   │   ├── kanji/            ← 問題データ・範囲・一覧・練習・統計
+│   │   │   └── vocab/            ← 単語・モード・小テストの問題・紙面・意味・記録・統計
+│   │   └── tests/parity.rs       ← 前の版と同じ結果になるか
+│   ├── app/                      ← kakitori-app: 画面（Leptos）
+│   │   ├── src/
+│   │   │   ├── main.rs
+│   │   │   ├── dom.rs            ← window・localStorage・タイマー・ダウンロードなど
+│   │   │   ├── storage/          ← IndexedDB（idb.rs）と記録の出し入れ（repos.rs）
+│   │   │   ├── handwriting/      ← 手書きの欄（canvas.rs）・入力（input.rs）・描画（renderer.rs）
+│   │   │   ├── state/            ← 状態（router・settings・kanji・vocab・quiz・launcher・export・pwa・speech）
+│   │   │   ├── components/       ← 共通の部品（ボタン・ダイアログ・出題の上下のバー・採点の枠・統計）
+│   │   │   └── screens/          ← 画面（common.rs・kanji/・vocab/）
+│   │   ├── style/app.css         ← Tailwind の入口
+│   │   └── icons/                ← Material Symbols の SVG
+│   ├── build/                    ← kakitori-build: ビルドの道具（問題データ・フォント・sw.js・ログインの wasm）
+│   └── auth/                     ← kakitori-auth: ログインの判断（WebAssembly にして functions/ から呼ぶ）
+│
+├── functions/                    ← Cloudflare Pages Functions
+│   ├── _middleware.js            ← 要求を読んで答えるだけ（判断は crates/auth）
+│   └── lib/auth.js               ← wasm との文字列の受け渡し（lib/kakitori_auth.wasm はビルドで作る）
+├── public/                       ← そのまま配るもの（アイコン・manifest・_headers・robots.txt）。data/ はビルドで作る
+├── example/                      ← 自作の見本データ（kakitori-data と同じ並び）
+├── e2e/                          ← Playwright（package.json・playwright.config.ts・serve.mjs・tests/）
+├── scripts/cloudflare-build.sh   ← Cloudflare Pages のビルド（rustup と Trunk を入れてからビルド）
+├── docs/
+│   ├── spec.md                   ← 仕様書（仕様の正）
+│   ├── design-plan.md            ← この文書
+│   ├── tech-debt.md              ← あとで直すことの一覧（第5.4）
+│   └── cloudflare-setup.md       ← Cloudflare Pages の設定手順
+└── .github/workflows/ci.yml      ← fmt・clippy・単体テスト・ビルド・E2E
+```
+
+### 3.1 構成についての補足
+
+- **問題データは `public/data/` に置き、実行時に `fetch` する。** wasm に埋め込まない理由は、問題を足したときにアプリ本体を作り直さずに済むことと、Service Worker で別にキャッシュの更新を管理しやすいことです。ミドルウェアで守られます。データはビルドのときに非公開の `kakitori-data` から取ってきます（README の「問題データの取り込み」）。
+- **英単語のデータと記録は、英単語の画面を開いたときに読み込む**（漢字だけ使うときは読まない）。英単語の記録は、JSONの書き出しのため起動時にも読む。
+- **ログイン画面はアプリの外に置く。** ログイン前はアプリ本体も守られていて読み込めないため、`crates/auth` が小さなHTMLを直接返します。
+- **仕様書と設計書はリポジトリの `docs/` が正。** コードと同じコミット（PR）で更新します。
+
+---
+
+## 4. モジュール構成
+
+### 4.1 層の分け方
+
+```
+ screens / components   （見た目と操作。crates/app）
+          │
+          ▼
+        state            （画面の状態、保存の呼び出し。crates/app）
+       │      │
+       ▼      ▼
+   storage   handwriting （crates/app）
+       │      │
+       ▼      ▼
+        core             （純粋なロジックと型。crates/core）
+```
+
+`crates/auth`（ログイン）と `crates/build`（ビルドの道具）は画面と独立しています。`crates/build` は `kakitori-core` の問題データの検査を使います。
+
+### 4.2 各モジュールの責任と境界
+
+#### domain（純粋なロジック。crates/core）
+
+DOM、IndexedDB、localStorage を使いません。時刻や乱数は引数で受け取ります（`random.rs` の `Rng`。ブラウザでは `Math.random`、テストでは種つきの乱数）。ブラウザと手元で実装の違う小さな関数（NFKC の正規化・日付）は `platform.rs` に集め、ブラウザでは前の版と同じ JavaScript の関数を使います。
+
+| モジュール | 責任 |
+| --- | --- |
+| `types.rs` | 全体で使うデータの型（`Question`、`Attempt`、`Session`、問題ID `"49-1"`） |
+| `kanji/questions.rs` | 問題データを読み、検査し、平らな一覧にする |
+| `kanji/range.rs` | 出題範囲の表現と、範囲に入る問題の計算。前回の範囲の復元 |
+| `kanji/list.rs`・`kanji/practice.rs` | 漢字一覧の絞り込み、練習の対象 |
+| `picker.rs` | ランダムに選んで並べる。出し方の優先（間違えた問題・まだ解いていない問題）、復習の優先順位 |
+| `quiz.rs` | 1回の出題の状態遷移（下の図）と、確定した `Attempt` と `Session` |
+| `review.rs` | 復習リストの計算（仕様書 6.1） |
+| `tally.rs`・`progress.rs`・`kanji/stats.rs`・`vocab/stats.rs` | 集計、「覚えた／復習中／まだ」、夜ごと、苦手、統計の行 |
+| `backup.rs` | 書き出し用JSONの作成（漢字・英単語で別のファイル）、読み込んだJSONの検査、統合、古い形の変換 |
+| `draft.rs` | 未完了の回の保存の形 |
+| `settings.rs`・`config.rs` | 端末の設定の形と初期値、調整できる値（仕様書 12章） |
+| `test_index.rs`・`data_layout.rs` | 定期テストのIDと名前、テストの一覧、kakitori-data の並びから public/data を作る |
+| `ink.rs`・`freehand.rs` | 手書きの操作の列（`pen` / `eraser` / `clear`、1つ戻す・やり直す）、紙面からの切り出し、線の輪郭 |
+| `vocab/words.rs`・`vocab/meaning.rs` | 英単語のデータ、例文の空欄、4択、キーボードの答えの比べ方、例文の中の意味 |
+| `vocab/modes.rs`・`vocab/paper.rs`・`vocab/sheet.rs`・`vocab/records.rs` | モード、小テスト形式の10問と語群、紙面の配置、英単語の記録 |
+| `pdf.rs` | JPEG の画像を1ページずつ貼った PDF のバイト列 |
+| `format.rs`・`text.rs`・`time.rs`・`json.rs` | 表示の形（JavaScript の `Math.round` などと同じ丸め）、かな、日付、JSON |
+
+**`quiz.rs` の状態**:
+
+```
+ setup ──start──▶ answering ──finish──▶ grading ──confirm──▶ confirmed
+                     ▲  │                  │
+                     └──┘ 前へ/次へ         └─ ○×の付け直し
+ （どの状態からも discard で破棄 → 統計に記録しない）
+```
+
+#### handwriting（手書き。crates/app/src/handwriting）
+
+| モジュール | 責任 | 境界 |
+| --- | --- | --- |
+| `renderer.rs` | 操作の列を canvas に描き直す。ペンは perfect-freehand の輪郭を塗る。消しゴムは `destination-out`。画素密度に合わせる。英語ノートの4本線（背景） | 入力は受けない |
+| `input.rs` | Pointer Events を受けて点を集め、1画ごとに知らせる。「ペンのみ」のときは `pointerType === "pen"` 以外を無視。紙面では2本指（と「移動」の道具）で動かす | 保存はしない |
+| `canvas.rs` | 手書きの欄（`HandwritingCanvas`）、表示だけの `InkView`、紙面の上に重ねる `SheetInk`（拡大縮小の途中は今の絵を引き伸ばし、止まってから描き直す） | 道具のボタンは持たない（`components/quiz.rs` の `ToolBar`） |
+
+**キャンバスの縦横比は固定する。** 座標を割合で記録するため。漢字は正方形、英単語の1問ずつの欄は横長（高さ = 幅 × 0.4）、紙の小テストは A4 縦です。
+
+#### storage（保存先。crates/app/src/storage）
+
+| モジュール | 責任 |
+| --- | --- |
+| `idb.rs` | IndexedDB の小さな包み（開く・版を上げる・読み書き・1つのトランザクションでまとめて書く）。値は JSON を通して出し入れする |
+| `repos.rs` | 名前（`kanji-study`・`kanji-study-vocab`）、版、ストアの定義。`attempts`・`sessions`・`draft` の出し入れ、統合、全削除 |
+
+localStorage の読み書きは `dom.rs`（読めない・保存できないときも例外を出さずに動かす）。
+
+**IndexedDB のストア**（漢字・英単語とも同じ3つ。前の版と同じ）
+
+| ストア | キー | 中身 |
+| --- | --- | --- |
+| `attempts` | `id`（UUID） | 仕様書 5.2 の解答記録。`questionId` と `answeredAt` に索引 |
+| `sessions` | `id`（UUID） | 回の開始日時、モード、問題数、出題範囲 |
+| `draft` | 固定キー `"current"` | 未完了の回: 出題順、今の番号、各問題の手書き操作の列、付けた○× |
+
+- 手書きは「1画書き終わるごと」に、少し待ってから（0.5秒程度）まとめて `draft` に保存します。
+- 採点の確定は、**1つのトランザクションで** `attempts` と `sessions` に追加し、`draft` を消します。
+
+#### state（状態。crates/app/src/state）
+
+画面から呼ばれる窓口です。保存先とロジックを組み合わせます。状態はアプリ全体で1つずつ持ちます（`global!`）。
+
+| モジュール | 責任 |
+| --- | --- |
+| `kanji.rs`・`vocab.rs` | 問題データ（単語）を取得して検査し、保持する。選んだテスト・範囲。解答記録と、そこから計算する復習・統計。英単語の4択とカードの回（1問答えるたびに記録） |
+| `quiz.rs` | 手書きで答える回（漢字・英単語の書くテスト・紙の小テスト）。`quiz` の状態、手書きの自動保存、起動時の再開・破棄、確定 |
+| `launcher.rs` | 新しい回を始める。途中の回があれば破棄してよいかを聞く |
+| `data.rs` | `/data/` の読み込み（ログイン切れの 401 ならログイン画面へ）、テストの一覧 |
+| `export.rs` | JSONの書き出し（共有シートかダウンロード）と読み込み |
+| `settings.rs` | 端末の設定（localStorage の `kanji-study:` で始まる名前） |
+| `pwa.rs`・`speech.rs` | 更新の知らせ、読み上げ |
+| `router.rs` | `location.hash` と今の画面を対応させる |
+
+#### screens / components（画面。crates/app/src/screens、components）
+
+- 画面は state を呼ぶだけで、IndexedDB や計算の細かいところを知らない。
+- 回の状態と合わない画面に来たら合う画面へ移す見張り（`screens/ui.rs` の `guard_route`・`leave`）は、**今その画面にいるときだけ**動かす。画面を移った直後に、消える前の画面の見張りが移った先から戻さないため。
+- キーボード操作は各画面が window に付け、画面を離れるときに外す（`dom::on_window_keydown`）。
+
+#### functions（ログイン。functions/ と crates/auth）
+
+| ファイル | 責任 |
+| --- | --- |
+| `functions/_middleware.js` | すべての要求で `crates/auth` に判断を聞き、そのとおりに答える（静的なファイルを返す・ヘッダーを足す・待つ）。`POST /login` のフォームを読む |
+| `functions/lib/auth.js` | wasm との文字列（JSON）の受け渡し。wasm-bindgen は使わない |
+| `crates/auth` | `/login`・`/logout`・`/robots.txt` 以外は Cookie を検証。無効なら、ページへのアクセスは `/login?next=…` へ転送、`/data/` などのデータ取得は 401。`/login` の GET はログイン画面、POST はパスワードを `AUTH_PASSWORD` と照合（長さに依存しない比較）して Cookie を発行。`/logout` は Cookie を消す |
+
+- Cookie は `kanji_session=v1.<発行日時ms>.<有効期限ms>.<署名>`。署名は `AUTH_SECRET` による HMAC-SHA256（base64url）。`HttpOnly; Secure; SameSite=Lax; Max-Age=1年`。前の版と同じ。
+- 環境変数（Cloudflare のシークレット）: `AUTH_PASSWORD`、`AUTH_SECRET`。2つそろっていなければ誰も入れない。`AUTH_SECRET` を変えると、全端末のログインが一度に無効になります。
+- 間違ったパスワードには1秒待ってから返す（総当たり対策の簡単なもの）。
+
+#### PWA と Service Worker
+
+- `crates/build/src/sw.rs` がビルドのたびに sw.js を作る。アプリ本体（HTML、JS、wasm、CSS、アイコン、manifest）を版つきのキャッシュに事前に入れ、古い版のキャッシュ（前の版の Workbox のものも）を消す。
+- 問題データ（`questions.json`・`vocab.json`・`tests.json`）は「まずネット（4秒）、だめならキャッシュ」。フォントは使った分だけキャッシュする。
+- **`/login`・`/logout`・`/data/` はページとして扱わない。** ログイン画面への転送の応答をキャッシュしてしまうと、オフラインで開けなくなるためです。
+- 新しい版が出たら、出題中は更新せず、ホーム画面に「更新があります」と出して押したら切り替える（`SKIP_WAITING`）。
+
+### 4.3 境界の守り方
+
+- `kakitori-core` は Leptos・web-sys に依存しない（ブラウザの関数は `platform.rs` の中だけで、wasm のときだけ `js-sys` を使う）。依存の向きはクレートの分け方でコンパイラーが守る。
+- `kakitori-core` の計算は `cargo test` で確かめ、前の版と同じ結果になるかを `tests/parity.rs` で比べる。画面は E2E（`e2e/`）で確かめる。
+
+---
+
+## 5. リファクタの進め方
+
+### 5.1 基本のルール
+
+1. **リファクタは振る舞いを変えない。** 先にテストがあること、リファクタ前後でテストが全部通ることを条件にする。
+2. **機能追加とリファクタを同じコミット・同じPRに混ぜない。**
+3. **気づいたことはすぐ直さずに `docs/tech-debt.md` に書く。**
+4. 保存の形式（IndexedDB・localStorage・JSON の書き出し）とログインの Cookie は変えない。変えるときは 5.5 の手順にする。
+
+### 5.2 リファクタを始める目安
+
+| 目安 | 例 |
+| --- | --- |
+| 同じ処理が3か所に出てきた | 問題IDの分解、日付の表示、○×の色付け |
+| 1ファイルが600行を超えた、または画面の部品に計算が入り込んだ | 採点画面の中で正答率を計算している |
+| 依存の向きのルールに例外を作りたくなった | ロジックから設定を直接読みたくなった → 引数で渡す |
+| テストが書きにくい | 時刻や乱数を直接使っている → 引数にする |
+| 名前が仕様書の言葉とずれた | 仕様書が「回」なのにコードが `round` と `session` で混ざる |
+
+### 5.3 計算の速さの目安
+
+統計・復習は生データから毎回計算する（1.2）。解答記録1万件で、復習と統計を合わせて 0.2 秒以内を目安にする。超えるようになったら、確定ごとに差分で更新する形を考える。
+
+### 5.4 tech-debt.md の書き方
+
+```
+- [ ] 2026-12-01 GradingCard と AnswerScreen で例文の表示が重複（目安: 3か所目で直す）
+- [x] 2026-12-05 問題IDの分解を questions.rs に集約
+```
+
+直し終わった項目は、次に一覧を整理するときに消す（記録は git の履歴に残る）。
+
+### 5.5 データ形式を変えるとき
+
+- IndexedDB の形を変える: `storage/repos.rs` の版を上げ、古い版からの変換を書き、変換のテストを足す。
+- バックアップJSONの形を変える: `schemaVersion` を上げ、`core/src/backup.rs` に変換を足す。古い形のファイルをいつでも読み込めることをテストで確認する。
+- 問題データ: IDは変えない（仕様書 9.3）。`kakitori-build validate` でIDの重複、回の番号がテストをまたいで重ならないこと、`yomi` が `furu` にちょうど1回出ることなどを検査する。
+
+---
+
+## 6. ブランチと確かめ方
+
+- `main` へのpushで本番（`kanji.taitan.uk`）にデプロイされる（Cloudflare Pages の設定は [cloudflare-setup.md](cloudflare-setup.md)）。
+- **Rust への移行期間（2026-12-09〜）は、PR なしで `main` に入れてよい**（ユーザー指示）。push は大きな区切りでだけ行い、それまではコミットだけにする。移行が終わったら、前の版と同じく `develop` 向けの PR → まとめて `develop` → `main`（merge commit）に戻す。
+- PR ごとに Cloudflare Pages のプレビューURLができる（ログインもかかる）ので、マージ前に iPad で確認できる。
+- CI（GitHub Actions）で、rustfmt・clippy・単体テスト・ビルド・E2E（iPad・iPhone・PC）を通す。
+- 動きを変えたら、同じコミットで `docs/spec.md`（と必要ならこの文書）を直す。

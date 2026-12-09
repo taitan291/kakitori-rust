@@ -1,0 +1,15 @@
+{
+  "name": "kakitori-e2e",
+  "private": true,
+  "description": "kakitori の画面を通しで確かめるテスト（Playwright）。前の版（Svelte）のテストをそのまま使う",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  }
+}

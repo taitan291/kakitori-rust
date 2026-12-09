@@ -19,7 +19,9 @@ export function makeDecide(module) {
     const r = BigInt.asUintN(64, ex.auth_decide(ptr, bytes.length));
     const outPtr = Number(r >> 32n);
     const outLen = Number(r & 0xffffffffn);
-    const out = decoder.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));
+    const out = decoder.decode(
+      new Uint8Array(ex.memory.buffer, outPtr, outLen),
+    );
     ex.auth_free(outPtr, outLen);
     return JSON.parse(out);
   };

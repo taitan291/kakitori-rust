@@ -23,7 +23,7 @@ pub fn rate(correct: usize, total: usize) -> f64 {
 }
 
 /// 解答の数・正解の数・正答率
-pub fn tally<'a, I: IntoIterator<Item = bool>>(corrects: I) -> Tally {
+pub fn tally<I: IntoIterator<Item = bool>>(corrects: I) -> Tally {
     let mut total = 0;
     let mut correct = 0;
     for c in corrects {

@@ -90,7 +90,7 @@ pub fn StatsScreen() -> impl IntoView {
             group_noun="回"
             start_verb="出題"
             progress=progress
-            answered=Signal::derive(move || s.with(|s| s.overall.tally.clone()))
+            answered=Signal::derive(move || s.with(|s| s.overall.tally))
             nights=nights
             sections=sections
             items=items

@@ -23,7 +23,7 @@ fn run(r: &VocabResult, mode: VocabMode, list: Vec<Word>, review: bool) {
     if list.is_empty() {
         return;
     }
-    let range = r.range.clone();
+    let range = r.range;
     let tm = if mode == VocabMode::Write {
         Some(TestMode::Kind(TestKind::Tfill))
     } else {
@@ -122,7 +122,7 @@ pub fn ResultScreen() -> impl IntoView {
             let paper = w
                 .list
                 .with_untracked(|all| make_paper(tm, &list, count, &range_words, all));
-            let range = r.range.clone();
+            let range = r.range;
             let review = r.review;
             spawn(async move {
                 let sheet = if tm == TestMode::Exam {

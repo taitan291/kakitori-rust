@@ -67,10 +67,10 @@ pub async fn load_sheet_fonts(text: &str) {
     };
     let mut waits = Vec::new();
     for bold in [false, true] {
-        if let Ok(p) = load.call2(&fonts, &font_of(16.0, bold).into(), &text.into()) {
-            if let Ok(p) = p.dyn_into::<js_sys::Promise>() {
-                waits.push(JsFuture::from(p));
-            }
+        if let Ok(p) = load.call2(&fonts, &font_of(16.0, bold).into(), &text.into())
+            && let Ok(p) = p.dyn_into::<js_sys::Promise>()
+        {
+            waits.push(JsFuture::from(p));
         }
     }
     // 読み込めなくても、代わりのフォントで描ける

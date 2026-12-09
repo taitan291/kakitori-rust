@@ -287,7 +287,7 @@ fn build_subset(chars: &BTreeSet<u32>) -> Result<PathBuf, Fail> {
             .map_or(face.block.len(), |j| range_start + j + 1);
         let block = format!(
             "{}unicode-range: {};{}",
-            &face.block[..range_start].replace("url(./files/", "url(./"),
+            face.block[..range_start].replace("url(./files/", "url(./"),
             format_unicode_range(codes),
             &face.block[range_end..]
         );

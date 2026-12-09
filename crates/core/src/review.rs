@@ -86,7 +86,7 @@ fn time_of(a: &dyn AnswerRecord) -> f64 {
 }
 
 /// 解答記録を古い順に並べる（同時刻なら id 順で安定させる）
-pub fn sort_attempts<'a, T: AnswerRecord>(attempts: &'a [T]) -> Vec<&'a T> {
+pub fn sort_attempts<T: AnswerRecord>(attempts: &[T]) -> Vec<&T> {
     let mut keyed: Vec<(f64, &T)> = attempts.iter().map(|a| (time_of(a), a)).collect();
     keyed.sort_by(|(ta, a), (tb, b)| {
         let d = ta - tb;

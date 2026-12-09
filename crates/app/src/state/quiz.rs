@@ -688,14 +688,14 @@ impl HwQuiz {
     pub fn set_method(self, index: usize, method: InputMethod) {
         let n = self.methods.with_untracked(Vec::len);
         let mut methods = self.methods.get_untracked();
-        for i in index..n {
+        for (i, m) in methods.iter_mut().enumerate().take(n).skip(index) {
             // まだ何も答えていない後の問題も同じ答え方にそろえる
             let empty = !untrack(|| self.has_ink_at(i))
                 && self
                     .typed
                     .with_untracked(|t| t.get(i).is_none_or(String::is_empty));
             if i == index || empty {
-                methods[i] = method;
+                *m = method;
             }
         }
         self.methods.set(methods);
