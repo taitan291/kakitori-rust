@@ -262,3 +262,86 @@ pub fn bounds(op: &StrokeOp) -> Option<(f64, f64, f64, f64)> {
     }
     Some(b)
 }
+
+/// 紙面の上の四角（座標は紙の幅を 1 とする割合）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl From<crate::vocab::sheet::SheetRect> for Rect {
+    fn from(r: crate::vocab::sheet::SheetRect) -> Self {
+        Rect { x: r.x, y: r.y, w: r.w, h: r.h }
+    }
+}
+
+/// 線が四角（まわりに margin の余白をつけたもの）にかかっているか
+pub fn touches_rect(op: &StrokeOp, r: &Rect, margin: f64) -> bool {
+    let pad = margin + op.width / 2.0;
+    op.points.iter().any(|p| p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad)
+}
+
+/// 紙面全体の手書きから、四角にかかる線だけを取り出し、四角の幅を 1 とする座標に直す。消しゴムの線も残す。
+pub fn crop_ops(ops: &[Op], r: &Rect, margin: f64) -> Vec<Op> {
+    let w = if r.w == 0.0 { 1.0 } else { r.w };
+    visible_ops(ops)
+        .into_iter()
+        .filter(|o| touches_rect(o, r, margin))
+        .map(|o| {
+            Op::Stroke(StrokeOp {
+                tool: o.tool,
+                width: o.width / w,
+                points: o.points.iter().map(|p| Point { x: (p.x - r.x) / w, y: (p.y - r.y) / w, p: p.p }).collect(),
+            })
+        })
+        .collect()
+}
+
+/// 四角の中に、ペンの線が見えているか（未記入の判定）
+pub fn has_ink_in_rect(ops: &[Op], r: &Rect) -> bool {
+    visible_ops(ops).iter().any(|o| o.tool == Tool::Pen && touches_rect(o, r, 0.0))
+}
+
+/// 四角をまわりに広げる
+pub fn expand_rect(r: &Rect, dx: f64, dy: f64) -> Rect {
+    Rect { x: r.x - dx, y: r.y - dy, w: r.w + dx * 2.0, h: r.h + dy * 2.0 }
+}
+
+/// 四角を紙面（幅 1・高さ height）の中に収める
+pub fn clamp_rect(r: &Rect, height: f64) -> Rect {
+    let x = r.x.max(0.0);
+    let y = r.y.max(0.0);
+    Rect { x, y, w: ((r.x + r.w).min(1.0) - x).max(0.0), h: ((r.y + r.h).min(height) - y).max(0.0) }
+}
+
+/// 採点画面で答えのまわりにつける余白（紙の幅を 1 とする割合）
+pub const GRADE_PAD: (f64, f64) = (0.06, 0.03);
+/// 答えからはみ出した字に合わせて広げるときの上限
+pub const GRADE_PAD_MAX: (f64, f64) = (0.16, 0.06);
+
+/// 採点画面で見せる紙面の範囲（仕様書 13.4.1）
+pub fn grading_rect(r: &Rect, ops: &[Op], height: f64) -> Rect {
+    let base = expand_rect(r, GRADE_PAD.0, GRADE_PAD.1);
+    let max = expand_rect(r, GRADE_PAD_MAX.0, GRADE_PAD_MAX.1);
+    let (mut x0, mut y0, mut x1, mut y1) = (base.x, base.y, base.x + base.w, base.y + base.h);
+    for o in visible_ops(ops) {
+        if o.tool != Tool::Pen || !touches_rect(o, r, 0.0) {
+            continue;
+        }
+        let pad = o.width / 2.0 + 0.01;
+        for p in &o.points {
+            x0 = x0.min(p.x - pad);
+            y0 = y0.min(p.y - pad);
+            x1 = x1.max(p.x + pad);
+            y1 = y1.max(p.y + pad);
+        }
+    }
+    x0 = x0.max(max.x);
+    y0 = y0.max(max.y);
+    x1 = x1.min(max.x + max.w);
+    y1 = y1.min(max.y + max.h);
+    clamp_rect(&Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, height)
+}

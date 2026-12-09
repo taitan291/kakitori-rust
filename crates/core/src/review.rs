@@ -41,6 +41,16 @@ impl ReviewList {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.entries().map(|e| e.question_id.as_str())
     }
+    /// f が true の問題だけのリスト（並びは保つ）
+    pub fn filtered(&self, f: impl Fn(&str) -> bool) -> ReviewList {
+        let mut r = ReviewList::default();
+        for e in self.entries() {
+            if f(&e.question_id) {
+                r.set(e.clone());
+            }
+        }
+        r
+    }
     fn set(&mut self, e: ReviewEntry) {
         if !self.map.contains_key(&e.question_id) {
             self.order.push(e.question_id.clone());

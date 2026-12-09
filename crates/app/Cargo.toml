@@ -1,0 +1,36 @@
+[package]
+name = "kakitori-app"
+description = "kakitori の画面（Leptos、ブラウザで動く）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kakitori-core = { path = "../core" }
+leptos = { version = "0.8", features = ["csr"] }
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "CssStyleDeclaration", "DataTransfer", "Document",
+  "DomRect", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FilePropertyBag",
+  "HtmlAnchorElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlDialogElement", "HtmlDivElement",
+  "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement",
+  "IdbDatabase", "IdbFactory", "IdbIndexParameters", "IdbKeyRange", "IdbObjectStore", "IdbObjectStoreParameters",
+  "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "IdbVersionChangeEvent",
+  "ImageData", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Navigator", "Node", "PointerEvent",
+  "Request", "RequestInit", "Response", "ResizeObserver", "ResizeObserverEntry", "Screen", "ServiceWorker",
+  "ServiceWorkerContainer", "ServiceWorkerRegistration", "ShareData", "SpeechSynthesis", "SpeechSynthesisUtterance",
+  "SpeechSynthesisVoice", "Storage", "StorageManager", "SvgElement", "TextMetrics", "TouchEvent", "Url", "WheelEvent",
+  "Window", "History", "Headers", "DomException", "HtmlCollection", "NodeList", "ScrollToOptions", "ScrollBehavior",
+  "ScrollIntoViewOptions", "ScrollLogicalPosition", "VisualViewport", "Performance", "AddEventListenerOptions",
+  "EventListenerOptions", "Path2d", "CanvasWindingRule", "FocusOptions",
+  "DomRectReadOnly", "VisibilityState", "ServiceWorkerState", "RequestCache", "RequestCredentials", "MediaQueryListEvent",
+  "HtmlLabelElement", "HtmlOptionElement", "InputEvent", "FocusEvent", "HtmlFormElement", "IdbIndex",
+]

@@ -8,9 +8,7 @@ pub fn nfkc(s: &str) -> String {
         return s.to_string();
     }
     let js = js_sys::JsString::from(s);
-    js.normalize("NFKC")
-        .map(String::from)
-        .unwrap_or_else(|_| s.to_string())
+    String::from(js.normalize("NFKC"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
