@@ -1,7 +1,7 @@
 # kakitori 仕様書
 
 最終更新: 2026-12-09（Rust・Leptos に移した）
-状態: 実装済み（`develop` の実装に合わせてある）
+状態: 実装済み（`main` の実装に合わせてある）
 
 この文書は、漢字と英単語の書き取りを手書きで練習するための静的Webサイトの仕様をまとめたものです。仕様の正はこの文書です。動きを変えるときは、コードと一緒にこの文書も直します。
 コードのコメントの「仕様書 9.6」などは、この文書の章の番号を指します。番号は変えずに使います。
@@ -546,7 +546,7 @@ kakitori-data/
 
 - 公開URLは `https://kanji.taitan.uk`（決定）。Cloudflare Pages の「カスタムドメイン」に `kanji.taitan.uk` を追加する。`taitan.uk` のDNSがCloudflareで管理されていれば、CNAMEは自動で作られる。
 - Pages が最初に用意する `*.pages.dev` のURLにも同じログインがかかるが、普段は `kanji.taitan.uk` を使う。
-- Cloudflare Pages と `taitan291/kakitori-rust` を連携し、`main` ブランチへの push で本番に自動デプロイする。ほかのブランチはプレビューのURLに出る。作業は `develop` 向けの PR で進め、まとめて `develop` → `main` に入れる（Rust への移行期間だけは、PR なしで `main` に入れてよい。2026-12-09 ユーザー指示）。
+- Cloudflare Pages と `taitan291/kakitori-rust` を連携し、`main` ブランチへの push で本番に自動デプロイする。ほかのブランチはプレビューのURLに出る。Rust への移行期間（2026-12-09〜）は PR なしで `main` に入れてよい（ユーザー指示）。移行が終わったら、`develop` 向けの PR で進め、まとめて `develop` → `main` に入れる形に戻す。
 - 問題データ（`kakitori-data`）の `main` に push すると、その GitHub Actions が Deploy Hook を呼んでサイトを作り直す。
 - Cloudflareのビルド環境にNixと Rust はないため、ビルドは `bash scripts/cloudflare-build.sh`（rustup と Trunk を入れてから `trunk build --release`）でNixなしで通るようにしておく（Nixは手元の開発環境用）。
 - 手順は [cloudflare-setup.md](cloudflare-setup.md)。
