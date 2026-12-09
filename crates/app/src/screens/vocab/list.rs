@@ -7,21 +7,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::test_index::{format_word_list, quiz_label, test_label};
-use kakitori_core::vocab::modes::TestMode;
-use kakitori_core::vocab::paper::build_paper;
-use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::stats::{WordStats, matches_word, stats_by_word};
 use kakitori_core::vocab::words::{Word, blank_info};
 use leptos::prelude::*;
 
 use super::parts::{Meaning, Sentence, Show};
-use super::sheet::make_sheet;
+use super::start::start_exam;
 use crate::components::{PRESSED, ScreenHeader, SpeakButton, btn};
-use crate::state::launcher::launcher;
 use crate::state::settings::vocab_settings;
-use crate::state::spawn;
 use crate::state::vocab::{vocab_history, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,28 +155,7 @@ pub fn ListScreen() -> impl IntoView {
     // 表示中の単語で小テストをする（漢字の一覧の「N 問で出題する」と同じ場所。統計の出題と同じ形）
     let start_shown = move || {
         let ws = exam_words.get_untracked();
-        if ws.is_empty() {
-            return;
-        }
-        let (range_words, label) = sel.with_value(|s| (s.words.clone(), s.label.clone()));
-        let paper = w.list.with_untracked(|all| {
-            build_paper(
-                TestMode::Exam,
-                &shuffle(&ws, &mut MathRandom),
-                &range_words,
-                all,
-                &mut MathRandom,
-            )
-        });
-        let ns: Vec<i64> = ws.iter().map(|x| x.n).collect();
-        let range = VocabRange {
-            from: *ns.iter().min().unwrap_or(&0),
-            to: *ns.iter().max().unwrap_or(&0),
-        };
-        spawn(async move {
-            let sheet = make_sheet(&paper, &label).await;
-            launcher().launch_vocab(paper, range, false, Some(sheet));
-        });
+        sel.with_value(|s| start_exam(&ws, &s.words, s.label.clone(), false));
     };
 
     Effect::new(move |_| {

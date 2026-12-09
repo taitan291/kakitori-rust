@@ -1,13 +1,20 @@
-//! 英単語の出題を始める（ホームと結果画面で使う）
+//! 英単語の出題を始める（ホーム・結果・一覧・統計の画面で使う）
 
 use std::collections::HashMap;
 
 use kakitori_core::picker::pick_random;
-use kakitori_core::random::MathRandom;
+use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::review::ReviewList;
 use kakitori_core::vocab::modes::{TestMode, VocabMode, needs_sentence};
 use kakitori_core::vocab::paper::{EXAM_SIZE, VocabPaper, build_paper};
+use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::words::{Word, blank_info};
+use leptos::prelude::*;
+
+use super::sheet::make_sheet;
+use crate::state::launcher::launcher;
+use crate::state::spawn;
+use crate::state::vocab::words;
 
 /// 出題の対象になる単語（範囲・復習リスト・例文の有無で絞る）
 pub fn candidate_words(words: &[Word], mode: VocabMode, review: Option<&ReviewList>) -> Vec<Word> {
@@ -53,4 +60,35 @@ pub fn make_paper(
         },
     );
     build_paper(mode, &picked, range_words, all_words, &mut MathRandom)
+}
+
+/// 単語の番号の範囲（記録に残す）
+pub fn range_of(ws: &[Word]) -> VocabRange {
+    let ns = ws.iter().map(|w| w.n);
+    VocabRange {
+        from: ns.clone().min().unwrap_or(0),
+        to: ns.max().unwrap_or(0),
+    }
+}
+
+/// 選んだ単語で小テスト形式のテストを始める（一覧・統計から）。
+/// ws は例文に語がある単語。range_words・label はホームで選んでいる範囲（語群を足す元と紙面の見出し）
+pub fn start_exam(ws: &[Word], range_words: &[Word], label: String, review: bool) {
+    if ws.is_empty() {
+        return;
+    }
+    let paper = words().list.with_untracked(|all| {
+        build_paper(
+            TestMode::Exam,
+            &shuffle(ws, &mut MathRandom),
+            range_words,
+            all,
+            &mut MathRandom,
+        )
+    });
+    let range = range_of(ws);
+    spawn(async move {
+        let sheet = make_sheet(&paper, &label).await;
+        launcher().launch_vocab(paper, range, review, Some(sheet));
+    });
 }

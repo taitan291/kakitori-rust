@@ -5,12 +5,9 @@ use std::collections::HashSet;
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
 use kakitori_core::format::format_rate;
 use kakitori_core::progress::{nights_of, progress_of, tried_ids};
-use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::tally::tally;
 use kakitori_core::test_index::{format_word_list, quiz_label, test_label};
-use kakitori_core::vocab::modes::{TestMode, VocabMode, mode_info};
-use kakitori_core::vocab::paper::build_paper;
-use kakitori_core::vocab::records::VocabRange;
+use kakitori_core::vocab::modes::{VocabMode, mode_info};
 use kakitori_core::vocab::stats::{
     VocabItem, matches_word, stats_by_block, stats_by_mode, stats_by_test, stats_by_word,
     vocab_items, vocab_sections, weak_vocab,
@@ -19,13 +16,11 @@ use kakitori_core::vocab::words::{Word, blank_info};
 use leptos::prelude::*;
 
 use super::parts::Meaning;
-use super::sheet::make_sheet;
+use super::start::{range_of, start_exam};
 use crate::components::CARD;
 use crate::components::stats::StatsView;
-use crate::state::launcher::launcher;
 use crate::state::router::{Route, go};
 use crate::state::settings::vocab_settings;
-use crate::state::spawn;
 use crate::state::vocab::{study, vocab_history, words};
 
 fn label(item: &VocabItem) -> AnyView {
@@ -45,14 +40,6 @@ fn label(item: &VocabItem) -> AnyView {
 
 fn matches(item: &VocabItem, q: &str) -> bool {
     matches_word(Some(&item.word), q)
-}
-
-fn range_of(ws: &[Word]) -> VocabRange {
-    let ns = ws.iter().map(|w| w.n);
-    VocabRange {
-        from: ns.clone().min().unwrap_or(0),
-        to: ns.max().unwrap_or(0),
-    }
 }
 
 fn rate_or_dash(total: usize, rate: f64) -> String {
@@ -133,24 +120,7 @@ pub fn StatsScreen() -> impl IntoView {
             .into_iter()
             .filter(|x| blank_info(x).is_some())
             .collect();
-        if ws.is_empty() {
-            return;
-        }
-        let (range_words, lbl) = selection.with_untracked(|s| (s.words.clone(), s.label.clone()));
-        let paper = w.list.with_untracked(|all| {
-            build_paper(
-                TestMode::Exam,
-                &shuffle(&ws, &mut MathRandom),
-                &range_words,
-                all,
-                &mut MathRandom,
-            )
-        });
-        let range = range_of(&ws);
-        spawn(async move {
-            let sheet = make_sheet(&paper, &lbl).await;
-            launcher().launch_vocab(paper, range, review, Some(sheet));
-        });
+        selection.with_untracked(|s| start_exam(&ws, &s.words, s.label.clone(), review));
     };
     // 選んだ単語をカードで覚える
     let practice = move |list: Vec<String>| {

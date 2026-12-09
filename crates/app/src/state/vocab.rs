@@ -35,7 +35,8 @@ use crate::storage::repos;
 pub struct VocabWords {
     pub status: RwSignal<LoadStatus>,
     pub list: RwSignal<Vec<Word>>,
-    pub by_n: Memo<HashMap<i64, Word>>,
+    /// 番号 → list の位置
+    by_n: Memo<HashMap<i64, usize>>,
     /// 同じ訳を持つ単語のつづり（タイピングの正解）
     pub spellings: Memo<HashMap<String, Vec<String>>>,
     pub max: Memo<i64>,
@@ -60,7 +61,9 @@ global!(
         VocabWords {
             status: RwSignal::new(LoadStatus::Idle),
             list,
-            by_n: Memo::new(move |_| list.with(|l| l.iter().map(|w| (w.n, w.clone())).collect())),
+            by_n: Memo::new(move |_| {
+                list.with(|l| l.iter().enumerate().map(|(i, w)| (w.n, i)).collect())
+            }),
             spellings: Memo::new(move |_| list.with(|l| spellings_by_meaning(l))),
             max: Memo::new(move |_| list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
             tests: RwSignal::new(Vec::new()),
@@ -93,8 +96,7 @@ impl VocabWords {
     }
 
     pub fn get(self, id: &str) -> Option<Word> {
-        let n: i64 = id.parse().ok()?;
-        self.by_n.with(|m| m.get(&n).cloned())
+        self.get_n(id.parse().ok()?)
     }
 
     pub fn get_untracked(self, id: &str) -> Option<Word> {
@@ -102,7 +104,14 @@ impl VocabWords {
     }
 
     pub fn get_n(self, n: i64) -> Option<Word> {
-        self.by_n.with(|m| m.get(&n).cloned())
+        self.by_n.with(|m| {
+            self.list
+                .with(|l| m.get(&n).and_then(|&i| l.get(i)).cloned())
+        })
+    }
+
+    pub fn get_n_untracked(self, n: i64) -> Option<Word> {
+        untrack(|| self.get_n(n))
     }
 
     pub fn find_test(self, id: Option<&str>) -> Option<CocetTest> {
@@ -112,8 +121,13 @@ impl VocabWords {
     }
 
     fn lookup(self, ns: Vec<i64>) -> Vec<Word> {
-        self.by_n
-            .with(|m| ns.into_iter().filter_map(|n| m.get(&n).cloned()).collect())
+        self.by_n.with(|m| {
+            self.list.with(|l| {
+                ns.into_iter()
+                    .filter_map(|n| m.get(&n).and_then(|&i| l.get(i)).cloned())
+                    .collect()
+            })
+        })
     }
 
     /// テストの小テストの単語（番号順）。quizzes が None ならすべての小テスト

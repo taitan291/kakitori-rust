@@ -4,12 +4,11 @@
 
 use kakitori_core::ink::{Rect, grading_rect};
 use kakitori_core::vocab::sheet::sheet_answer_text;
-use kakitori_core::vocab::words::Word;
 use leptos::html;
 use leptos::prelude::*;
 
 use super::paper::{SheetCrop, SheetPaper};
-use super::parts::{CorrectAnswer, OwnAnswer};
+use super::parts::{CorrectAnswer, CurrentWord, OwnAnswer};
 use super::sheet::{SheetFileKind, download_pdf, sheet_pdf};
 use crate::components::btn;
 use crate::components::grading::GradingFrame;
@@ -25,22 +24,11 @@ use crate::state::vocab::words;
 pub fn GradingScreen() -> impl IntoView {
     let quiz = vocab_quiz();
     let index = Memo::new(move |_| quiz.index());
-    let word = Memo::new(move |_| {
-        quiz.question_id(index.get())
-            .and_then(|id| words().get(&id))
-    });
-    let kind = Memo::new(move |_| quiz.kind_at_tracked(index.get()));
-    let choice_words = Memo::new(move |_| {
-        quiz.choices.with(|c| {
-            c.get(index.get())
-                .map(|ns| {
-                    ns.iter()
-                        .filter_map(|n| words().get_n(*n))
-                        .collect::<Vec<Word>>()
-                })
-                .unwrap_or_default()
-        })
-    });
+    let CurrentWord {
+        word,
+        kind,
+        choices: choice_words,
+    } = CurrentWord::new(quiz, index);
     let node = NodeRef::<html::Div>::new();
     let (bw, bh) = use_box(node);
     let sheet = Memo::new(move |_| quiz.sheet.get());

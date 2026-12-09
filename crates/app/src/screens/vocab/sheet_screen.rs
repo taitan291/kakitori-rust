@@ -12,17 +12,17 @@ use wasm_bindgen::JsCast;
 use super::paper::SheetPaper;
 use super::sheet::{SheetFileKind, download_pdf, sheet_pdf};
 use crate::components::quiz::ToolBar;
-use crate::components::{Dialog, Icon, IconName, btn};
+use crate::components::{Icon, IconName, btn};
 use crate::dom::{
     InkShortcut, cancel_animation_frame, document, ink_shortcut, on_event_nonpassive,
     on_window_keydown, request_animation_frame, should_ignore_key, window,
 };
 use crate::handwriting::SheetInk;
 use crate::handwriting::canvas::watch_size;
-use crate::screens::kanji::answer::QuitDialog;
 use crate::screens::ui::guard_route;
+use crate::screens::write::{Finish, FinishDialogs};
 use crate::state::quiz::vocab_quiz;
-use crate::state::router::{Route, go};
+use crate::state::router::Route;
 use crate::state::settings::settings;
 use crate::state::spawn;
 use crate::state::vocab::words;
@@ -57,9 +57,7 @@ pub fn SheetScreen() -> impl IntoView {
     let scroller = NodeRef::<html::Div>::new();
     let page = NodeRef::<html::Div>::new();
     let redo = RwSignal::new(Vec::<Op>::new());
-    let blank_list = RwSignal::new(Vec::<usize>::new());
-    let confirm_blank = RwSignal::new(false);
-    let confirm_quit = RwSignal::new(false);
+    let finish = Finish::new(quiz, Route::EnGrade, Route::En);
     let pdf_busy = RwSignal::new(false);
     let menu_open = RwSignal::new(false);
     let pdf_error = RwSignal::new(String::new());
@@ -233,20 +231,6 @@ pub fn SheetScreen() -> impl IntoView {
         });
     };
 
-    let to_grading = move |force: bool| {
-        let blanks = quiz.blanks();
-        if !blanks.is_empty() && !force {
-            blank_list.set(blanks);
-            confirm_blank.set(true);
-            return;
-        }
-        confirm_blank.set(false);
-        spawn(async move {
-            quiz.finish().await;
-            go(Route::EnGrade, false);
-        });
-    };
-
     on_window_keydown(move |e| {
         if should_ignore_key(&e, true) {
             return;
@@ -295,7 +279,7 @@ pub fn SheetScreen() -> impl IntoView {
             <div class="flex h-dvh touch-pan-x touch-pan-y flex-col gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 // 1段目: 中断・PDF・採点へ。2段目: 道具。いちばん下: 拡大・縮小のバー（指が届きやすい所）
                 <div class="flex items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
-                    <button class=format!("{} shrink-0 px-0", btn::SMALL) aria-label="中断" title="中断" on:click=move |_| confirm_quit.set(true)>
+                    <button class=format!("{} shrink-0 px-0", btn::SMALL) aria-label="中断" title="中断" on:click=move |_| finish.confirm_quit.set(true)>
                         <Icon name=IconName::Close />
                     </button>
                     <span class="font-bold max-md:hidden">{move || format!("小テスト {}問", total.get())}</span>
@@ -365,7 +349,7 @@ pub fn SheetScreen() -> impl IntoView {
                     <button
                         class="inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-3 font-bold whitespace-nowrap text-white"
                         aria-label="採点へ進む"
-                        on:click=move |_| to_grading(false)
+                        on:click=move |_| finish.to_grading(false)
                     >
                         "採点へ"
                         <span class="max-sm:hidden">"進む"</span>
@@ -490,41 +474,6 @@ pub fn SheetScreen() -> impl IntoView {
 
     view! {
         {body}
-        <Dialog
-            open=confirm_blank
-            title="書いていない問題があります".to_string()
-            actions=move || {
-                view! {
-                    <button class=btn::SECONDARY on:click=move |_| confirm_blank.set(false)>
-                        "戻って書く"
-                    </button>
-                    <button class=btn::PRIMARY on:click=move |_| to_grading(true)>
-                        "採点へ進む"
-                    </button>
-                }
-            }
-        >
-            {move || {
-                format!(
-                    "{} が未記入です。このまま採点に進みますか？",
-                    blank_list.get().iter().map(|i| format!("{}問目", i + 1)).collect::<Vec<_>>().join("、"),
-                )
-            }}
-        </Dialog>
-        <QuitDialog
-            open=confirm_quit
-            on_discard=move || {
-                spawn(async move {
-                    quiz.discard().await;
-                    go(Route::En, false);
-                })
-            }
-            on_suspend=move || {
-                spawn(async move {
-                    quiz.suspend().await;
-                    go(Route::En, false);
-                })
-            }
-        />
+        <FinishDialogs finish=finish />
     }
 }

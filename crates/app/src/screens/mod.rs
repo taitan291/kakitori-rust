@@ -4,6 +4,7 @@ pub mod common;
 pub mod kanji;
 pub mod ui;
 pub mod vocab;
+pub mod write;
 
 use leptos::prelude::*;
 

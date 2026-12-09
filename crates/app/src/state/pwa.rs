@@ -44,7 +44,10 @@ impl Pwa {
             let Ok(reg) = JsFuture::from(c.register("/sw.js")).await else {
                 return;
             };
-            let reg: ServiceWorkerRegistration = reg.unchecked_into();
+            // 登録できないブラウザ（Service Worker を止めているときなど）は undefined が返る
+            let Ok(reg) = reg.dyn_into::<ServiceWorkerRegistration>() else {
+                return;
+            };
             self.reg.set_value(Some(reg.clone()));
             let has_controller = || container().and_then(|c| c.controller()).is_some();
             // 待っている新しい版がもうある

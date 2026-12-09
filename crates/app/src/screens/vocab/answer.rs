@@ -3,73 +3,50 @@
 //! 手書きの欄は横長で、英単語を書く A・B は英語ノートの4本線を引く。太さは横長の欄に合わせて細くする。
 
 use kakitori_core::draft::InputMethod;
-use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
+use kakitori_core::ink::{ERASER_WIDTH, Tool};
 use kakitori_core::vocab::modes::TestKind;
-use kakitori_core::vocab::words::Word;
 use leptos::html;
 use leptos::prelude::*;
 
-use super::parts::{CorrectAnswer, OwnAnswer, TestPrompt};
+use super::parts::{CorrectAnswer, CurrentWord, OwnAnswer, TestPrompt};
 use crate::components::grading::GradingFrame;
-use crate::components::quiz::{MainButton, QuizNav, QuizTop, ToolBar};
-use crate::components::{Dialog, btn};
-use crate::dom::{
-    InkShortcut, ink_shortcut, on_window_keydown, request_animation_frame, should_ignore_key,
-};
+use crate::components::quiz::{QuizNav, QuizTop, ToolBar};
+use crate::dom::request_animation_frame;
 use crate::handwriting::HandwritingCanvas;
 use crate::handwriting::renderer::ENGLISH_ASPECT;
-use crate::screens::kanji::answer::{InkPad, QuitDialog};
 use crate::screens::ui::{guard_route, use_box};
+use crate::screens::write::{FinishDialogs, QuestionFlow};
 use crate::state::quiz::vocab_quiz;
-use crate::state::router::{Route, go};
+use crate::state::router::Route;
 use crate::state::settings::settings;
-use crate::state::spawn;
-use crate::state::vocab::words;
 
 const PEN_SCALE: f64 = 0.5;
 
 #[component]
 pub fn AnswerScreen() -> impl IntoView {
     let quiz = vocab_quiz();
-    let pad = InkPad::new();
-    let blank_list = RwSignal::new(Vec::<usize>::new());
-    let confirm_blank = RwSignal::new(false);
-    let confirm_quit = RwSignal::new(false);
-
-    let index = Memo::new(move |_| quiz.index());
-    let total = Memo::new(move |_| quiz.len());
-    let word = Memo::new(move |_| {
-        quiz.question_id(index.get())
-            .and_then(|id| words().get(&id))
-    });
-    let ops = Memo::new(move |_| {
-        quiz.inks
-            .with(|v| v.get(index.get()).cloned().unwrap_or_default())
-    });
-    let redo = Memo::new(move |_| pad.redo_of(index.get()));
-    let is_last = move || index.get() + 1 == total.get();
+    let flow = QuestionFlow::new(quiz, Route::EnGrade, Route::En);
+    let QuestionFlow {
+        pad,
+        finish,
+        index,
+        total,
+        ops,
+        redo,
+        each,
+        show_answer,
+        ..
+    } = flow;
+    let CurrentWord {
+        word,
+        kind,
+        choices: choice_words,
+    } = CurrentWord::new(quiz, index);
     let method = Memo::new(move |_| {
         quiz.methods
             .with(|m| m.get(index.get()).copied().unwrap_or(InputMethod::Ink))
     });
-    let kind = Memo::new(move |_| quiz.kind_at_tracked(index.get()));
-    let choice_words = Memo::new(move |_| {
-        quiz.choices.with(|c| {
-            c.get(index.get())
-                .map(|ns| {
-                    ns.iter()
-                        .filter_map(|n| words().get_n(*n))
-                        .collect::<Vec<Word>>()
-                })
-                .unwrap_or_default()
-        })
-    });
     let input = NodeRef::<html::Input>::new();
-    // 1問ずつ採点する回: 答え合わせをした問題は、その場で採点の画面にする
-    let each = Memo::new(move |_| quiz.each());
-    // 「分からない」を押した問題は、すぐ正しい答えを見せる（まとめて採点の回も）
-    let show_answer =
-        Memo::new(move |_| quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get()));
 
     guard_route(quiz, Route::EnWrite);
 
@@ -85,74 +62,14 @@ pub fn AnswerScreen() -> impl IntoView {
         }
     });
 
-    let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
-        let i = index.get_untracked();
-        quiz.set_ink(i, next);
-        pad.set_redo(i, next_redo);
-    };
-    let undo_ink = move || {
-        let (mut o, mut r) = (ops.get_untracked(), redo.get_untracked());
-        undo_step(&mut o, &mut r);
-        set_ink(o, r);
-    };
-    let redo_ink = move || {
-        let (mut o, mut r) = (ops.get_untracked(), redo.get_untracked());
-        redo_step(&mut o, &mut r);
-        set_ink(o, r);
-    };
-    let to_grading = move |force: bool| {
-        let blanks = quiz.blanks();
-        if !blanks.is_empty() && !force {
-            blank_list.set(blanks);
-            confirm_blank.set(true);
-            return;
-        }
-        confirm_blank.set(false);
-        spawn(async move {
-            quiz.finish().await;
-            go(Route::EnGrade, false);
-        });
-    };
-
-    on_window_keydown(move |e| {
-        // 答え合わせ中のキーは GradingFrame が受ける
-        if show_answer.get_untracked() || should_ignore_key(&e, true) {
-            return;
-        }
-        let i = index.get_untracked() as isize;
-        if let Some(s) = ink_shortcut(&e) {
-            e.prevent_default();
-            match s {
-                InkShortcut::Undo => undo_ink(),
-                InkShortcut::Redo => redo_ink(),
-            }
-        } else if e.ctrl_key() || e.meta_key() || e.alt_key() {
-        } else if e.key() == "ArrowRight" {
-            quiz.go_to(i + 1);
-        } else if e.key() == "ArrowLeft" {
-            quiz.go_to(i - 1);
-        } else if e.key() == "e" {
-            pad.toggle_tool();
-        } else if e.key() == "Enter" && each.get_untracked() {
-            // 1問ずつ採点: Enter で答え合わせ
-            e.prevent_default();
-            quiz.reveal(i as usize);
-        }
-    });
+    flow.keys();
 
     let on_input_key = move |e: web_sys::KeyboardEvent| {
         if e.key() != "Enter" || e.is_composing() {
             return;
         }
         e.prevent_default();
-        let i = index.get_untracked();
-        if each.get_untracked() {
-            quiz.reveal(i);
-        } else if i + 1 == total.get_untracked() {
-            to_grading(false);
-        } else {
-            quiz.go_to(i as isize + 1);
-        }
+        flow.advance();
     };
 
     let grading_box = NodeRef::<html::Div>::new();
@@ -164,29 +81,7 @@ pub fn AnswerScreen() -> impl IntoView {
             .max(200.0)
     });
 
-    let main = MainButton::new(
-        Signal::derive(move || {
-            if each.get() {
-                "答え合わせ".to_string()
-            } else if is_last() {
-                "採点へ進む".to_string()
-            } else {
-                "次".to_string()
-            }
-        }),
-        move || {
-            let i = index.get_untracked();
-            if each.get_untracked() {
-                quiz.reveal(i);
-            } else if i + 1 == total.get_untracked() {
-                to_grading(false);
-            } else {
-                quiz.go_to(i as isize + 1);
-            }
-        },
-    )
-    .arrow(Signal::derive(move || !each.get() && !is_last()))
-    .aria_if_arrow("次の問題");
+    let main = flow.main_button();
     let main = StoredValue::new(main);
 
     let body = move || {
@@ -199,8 +94,8 @@ pub fn AnswerScreen() -> impl IntoView {
                     quiz=quiz
                     step=each.get_untracked()
                     peek=!each.get_untracked()
-                    on_finish=move |_| to_grading(false)
-                    on_quit=move |_| confirm_quit.set(true)
+                    on_finish=move |_| finish.to_grading(false)
+                    on_quit=move |_| finish.confirm_quit.set(true)
                     confirmed_route=Route::EnResult
                     class="mx-auto max-w-5xl"
                 >
@@ -226,7 +121,7 @@ pub fn AnswerScreen() -> impl IntoView {
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div class="min-w-64 flex-1">
                         <QuizTop
-                            on_quit=move |_| confirm_quit.set(true)
+                            on_quit=move |_| finish.confirm_quit.set(true)
                             current=Signal::derive(move || index.get() + 1)
                             total=total
                             sub=format!("No.{n}")
@@ -263,9 +158,9 @@ pub fn AnswerScreen() -> impl IntoView {
                                             can_undo=Signal::derive(move || ops.with(|o| !o.is_empty()))
                                             can_redo=Signal::derive(move || redo.with(|r| !r.is_empty()))
                                             on_tool=move |t| pad.tool.set(t)
-                                            on_undo=move |_| undo_ink()
-                                            on_redo=move |_| redo_ink()
-                                            on_clear=move |_| set_ink(clear_all(&ops.get_untracked()), vec![])
+                                            on_undo=move |_| flow.undo()
+                                            on_redo=move |_| flow.redo()
+                                            on_clear=move |_| flow.clear()
                                         />
                                     </div>
                                 }
@@ -293,7 +188,7 @@ pub fn AnswerScreen() -> impl IntoView {
                                     autocomplete="off"
                                     autocapitalize="none"
                                     spellcheck="false"
-                                    enterkeyhint=move || if is_last() || each.get() { "done" } else { "next" }
+                                    enterkeyhint=move || if flow.is_last() || each.get() { "done" } else { "next" }
                                     placeholder=if k == TestKind::Tmean { "意味を日本語で入力" } else { "英単語を入力" }
                                     aria-label=move || format!("{}問目の答え", index.get() + 1)
                                     class="min-h-16 rounded-xl border-2 border-stone-900 bg-white px-4 text-3xl"
@@ -342,7 +237,7 @@ pub fn AnswerScreen() -> impl IntoView {
                                                 }) * PEN_SCALE
                                             })
                                             pen_only=Signal::derive(move || settings().with(|s| s.pen_only))
-                                            on_change=move |o| set_ink(o, vec![])
+                                            on_change=move |o| flow.set_ink(o, vec![])
                                             label=format!("{}問目の手書き欄", i + 1)
                                         />
                                     }
@@ -353,7 +248,7 @@ pub fn AnswerScreen() -> impl IntoView {
                     }
                 }}
                 <QuizNav
-                    on_prev=move |_| quiz.go_to(index.get_untracked() as isize - 1)
+                    on_prev=move |_| flow.go_to(index.get_untracked() as isize - 1)
                     prev_disabled=Signal::derive(move || index.get() == 0)
                     on_dont_know=move |_| quiz.give_up(index.get_untracked())
                     main=main.get_value()
@@ -375,47 +270,6 @@ pub fn AnswerScreen() -> impl IntoView {
 
     view! {
         {body}
-        <Dialog
-            open=confirm_blank
-            title="書いていない問題があります".to_string()
-            actions=move || {
-                view! {
-                    <button
-                        class=btn::SECONDARY
-                        on:click=move |_| {
-                            confirm_blank.set(false);
-                            quiz.go_to(blank_list.with_untracked(|b| b.first().copied().unwrap_or(0)) as isize);
-                        }
-                    >
-                        "戻って書く"
-                    </button>
-                    <button class=btn::PRIMARY on:click=move |_| to_grading(true)>
-                        "採点へ進む"
-                    </button>
-                }
-            }
-        >
-            {move || {
-                format!(
-                    "{} が未記入です。このまま採点に進みますか？",
-                    blank_list.get().iter().map(|i| format!("{}問目", i + 1)).collect::<Vec<_>>().join("、"),
-                )
-            }}
-        </Dialog>
-        <QuitDialog
-            open=confirm_quit
-            on_discard=move || {
-                spawn(async move {
-                    quiz.discard().await;
-                    go(Route::En, false);
-                })
-            }
-            on_suspend=move || {
-                spawn(async move {
-                    quiz.suspend().await;
-                    go(Route::En, false);
-                })
-            }
-        />
+        <FinishDialogs finish=finish back_to_blank=true />
     }
 }

@@ -8,7 +8,6 @@ use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::sheet::{
     SHEET_FONT, SheetInput, SheetItem, SheetLayout, SheetRect, approx_measure, layout_sheet,
 };
-use leptos::prelude::WithUntracked;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -275,7 +274,7 @@ pub async fn make_sheet(paper: &VocabPaper, subtitle: &str) -> SheetLayout {
     );
     text.push_str(subtitle);
     for n in paper.numbers.iter().chain(paper.choices.iter().flatten()) {
-        if let Some(word) = w.by_n.with_untracked(|m| m.get(n).cloned()) {
+        if let Some(word) = w.get_n_untracked(*n) {
             text.push_str(&word.ex);
             text.push_str(&word.exja);
             text.push_str(&word.en);
@@ -288,7 +287,7 @@ pub async fn make_sheet(paper: &VocabPaper, subtitle: &str) -> SheetLayout {
     } else {
         subtitle.to_string()
     };
-    let lookup = move |n: i64| w.by_n.with_untracked(|m| m.get(&n).cloned());
+    let lookup = move |n: i64| w.get_n_untracked(n);
     let measure = canvas_measure();
     layout_sheet(
         &SheetInput {

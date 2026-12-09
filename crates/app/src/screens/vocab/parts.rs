@@ -9,7 +9,36 @@ use leptos::prelude::*;
 
 use crate::handwriting::InkView;
 use crate::handwriting::renderer::ENGLISH_ASPECT;
-use crate::state::quiz::vocab_quiz;
+use crate::state::quiz::{HwQuiz, vocab_quiz};
+use crate::state::vocab::words;
+
+/// 今の問題の単語・問題の形・語群（解答と採点の画面で共通）
+#[derive(Clone, Copy)]
+pub struct CurrentWord {
+    pub word: Memo<Option<Word>>,
+    pub kind: Memo<TestKind>,
+    /// A の語群の単語
+    pub choices: Memo<Vec<Word>>,
+}
+
+impl CurrentWord {
+    pub fn new(quiz: HwQuiz, index: Memo<usize>) -> Self {
+        CurrentWord {
+            word: Memo::new(move |_| {
+                quiz.question_id(index.get())
+                    .and_then(|id| words().get(&id))
+            }),
+            kind: Memo::new(move |_| quiz.kind_at_tracked(index.get())),
+            choices: Memo::new(move |_| {
+                quiz.choices.with(|c| {
+                    c.get(index.get())
+                        .map(|ns| ns.iter().filter_map(|n| words().get_n(*n)).collect())
+                        .unwrap_or_default()
+                })
+            }),
+        }
+    }
+}
 
 /// 品詞つきの訳。【名】などを小さな札にして出す
 #[component]
