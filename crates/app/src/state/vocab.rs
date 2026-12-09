@@ -7,12 +7,15 @@ use kakitori_core::config::GRADUATE_STREAK;
 use kakitori_core::platform::now_ms;
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::review::{ReviewList, compute_review};
-use kakitori_core::test_index::{CocetTest, TestPicks, cocet_test_words, picked_tests, picked_words, picks_label};
+use kakitori_core::test_index::{
+    CocetTest, TestPicks, cocet_test_words, picked_tests, picked_words, picks_label,
+};
 use kakitori_core::time::to_local_iso;
 use kakitori_core::vocab::modes::{VocabMode, choice_direction};
 use kakitori_core::vocab::records::{VocabAttempt, VocabRange, VocabSession, sanitize_vocab_range};
 use kakitori_core::vocab::words::{
-    Word, blank_info, is_typed_correct, make_choices, normalize_answer, normalize_typed, parse_words, spellings_by_meaning,
+    Word, blank_info, is_typed_correct, make_choices, normalize_answer, normalize_typed,
+    parse_words, spellings_by_meaning,
 };
 use leptos::prelude::*;
 
@@ -47,17 +50,19 @@ pub struct VocabSelection {
     pub label: String,
 }
 
-global!(pub fn words() -> VocabWords {
-    let list = RwSignal::new(Vec::<Word>::new());
-    VocabWords {
-        status: RwSignal::new(LoadStatus::Idle),
-        list,
-        by_n: Memo::new(move |_| list.with(|l| l.iter().map(|w| (w.n, w.clone())).collect())),
-        spellings: Memo::new(move |_| list.with(|l| spellings_by_meaning(l))),
-        max: Memo::new(move |_| list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
-        tests: RwSignal::new(Vec::new()),
+global!(
+    pub fn words() -> VocabWords {
+        let list = RwSignal::new(Vec::<Word>::new());
+        VocabWords {
+            status: RwSignal::new(LoadStatus::Idle),
+            list,
+            by_n: Memo::new(move |_| list.with(|l| l.iter().map(|w| (w.n, w.clone())).collect())),
+            spellings: Memo::new(move |_| list.with(|l| spellings_by_meaning(l))),
+            max: Memo::new(move |_| list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
+            tests: RwSignal::new(Vec::new()),
+        }
     }
-});
+);
 
 impl VocabWords {
     pub async fn load(self) {
@@ -98,11 +103,13 @@ impl VocabWords {
 
     pub fn find_test(self, id: Option<&str>) -> Option<CocetTest> {
         let id = id?;
-        self.tests.with(|ts| ts.iter().find(|t| t.info.id == id).cloned())
+        self.tests
+            .with(|ts| ts.iter().find(|t| t.info.id == id).cloned())
     }
 
     fn lookup(self, ns: Vec<i64>) -> Vec<Word> {
-        self.by_n.with(|m| ns.into_iter().filter_map(|n| m.get(&n).cloned()).collect())
+        self.by_n
+            .with(|m| ns.into_iter().filter_map(|n| m.get(&n).cloned()).collect())
     }
 
     /// テストの小テストの単語（番号順）。quizzes が None ならすべての小テスト
@@ -120,19 +127,34 @@ impl VocabWords {
     pub fn selected(self) -> VocabSelection {
         let (picks, range) = vocab_settings().with(|s| (s.picks.clone(), s.range));
         if let Some(picks) = picks {
-            let tests: Vec<CocetTest> = self.tests.with(|ts| picked_tests(ts, &picks).into_iter().cloned().collect());
+            let tests: Vec<CocetTest> = self
+                .tests
+                .with(|ts| picked_tests(ts, &picks).into_iter().cloned().collect());
             if !tests.is_empty() {
                 let label = self.tests.with(|ts| picks_label(ts, &picks));
-                return VocabSelection { tests, words: self.in_picks(&picks), label };
+                return VocabSelection {
+                    tests,
+                    words: self.in_picks(&picks),
+                    label,
+                };
             }
         }
         let r = sanitize_vocab_range(range, self.max.get());
-        VocabSelection { tests: Vec::new(), words: self.in_range(r.from, r.to), label: format!("{}〜{}", r.from, r.to) }
+        VocabSelection {
+            tests: Vec::new(),
+            words: self.in_range(r.from, r.to),
+            label: format!("{}〜{}", r.from, r.to),
+        }
     }
 
     /// 範囲の中の単語（番号順）
     pub fn in_range(self, from: i64, to: i64) -> Vec<Word> {
-        self.list.with(|l| l.iter().filter(|w| w.n >= from && w.n <= to).cloned().collect())
+        self.list.with(|l| {
+            l.iter()
+                .filter(|w| w.n >= from && w.n <= to)
+                .cloned()
+                .collect()
+        })
     }
 }
 
@@ -146,15 +168,17 @@ pub struct VocabHistory {
     pub review: Memo<ReviewList>,
 }
 
-global!(pub fn vocab_history() -> VocabHistory {
-    let attempts = RwSignal::new(Vec::<VocabAttempt>::new());
-    VocabHistory {
-        loaded: RwSignal::new(false),
-        attempts,
-        sessions: RwSignal::new(Vec::new()),
-        review: Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
+global!(
+    pub fn vocab_history() -> VocabHistory {
+        let attempts = RwSignal::new(Vec::<VocabAttempt>::new());
+        VocabHistory {
+            loaded: RwSignal::new(false),
+            attempts,
+            sessions: RwSignal::new(Vec::new()),
+            review: Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
+        }
     }
-});
+);
 
 impl VocabHistory {
     pub async fn load(self) -> Result<(), String> {
@@ -191,7 +215,11 @@ impl VocabHistory {
     }
 
     /// 手書きの採点を確定する
-    pub async fn commit(self, session: VocabSession, attempts: Vec<VocabAttempt>) -> Result<(), String> {
+    pub async fn commit(
+        self,
+        session: VocabSession,
+        attempts: Vec<VocabAttempt>,
+    ) -> Result<(), String> {
         repos::commit_vocab_session(&session, &attempts).await?;
         self.attempts.update(|a| a.extend(attempts));
         self.sessions.update(|s| s.push(session));
@@ -201,8 +229,10 @@ impl VocabHistory {
     pub async fn merge(self, plan: &MergePlan<VocabSession, VocabAttempt>) -> Result<(), String> {
         self.load().await?;
         repos::add_vocab_records(&plan.new_sessions, &plan.new_attempts).await?;
-        self.attempts.update(|a| a.extend(plan.new_attempts.iter().cloned()));
-        self.sessions.update(|s| s.extend(plan.new_sessions.iter().cloned()));
+        self.attempts
+            .update(|a| a.extend(plan.new_attempts.iter().cloned()));
+        self.sessions
+            .update(|s| s.extend(plan.new_sessions.iter().cloned()));
         Ok(())
     }
 
@@ -227,9 +257,11 @@ pub struct VocabResult {
     pub wrong: Vec<i64>,
 }
 
-global!(pub fn vocab_result() -> RwSignal<Option<VocabResult>> {
-    RwSignal::new(None)
-});
+global!(
+    pub fn vocab_result() -> RwSignal<Option<VocabResult>> {
+        RwSignal::new(None)
+    }
+);
 
 /// 手書き以外のモードの、今の回（岩英語と同じ流れ）。1問答えるたびに記録する。
 /// 画面を閉じると回は消える（答えた分の記録は残る）
@@ -249,21 +281,23 @@ pub struct VocabStudy {
     pub save_error: RwSignal<String>,
 }
 
-global!(pub fn study() -> VocabStudy {
-    VocabStudy {
-        session: RwSignal::new(None),
-        queue: RwSignal::new(Vec::new()),
-        index: RwSignal::new(0),
-        answered: RwSignal::new(false),
-        flipped: RwSignal::new(false),
-        picked: RwSignal::new(None),
-        choices: RwSignal::new(Vec::new()),
-        typed: RwSignal::new(String::new()),
-        typed_ok: RwSignal::new(None),
-        wrong: RwSignal::new(Vec::new()),
-        save_error: RwSignal::new(String::new()),
+global!(
+    pub fn study() -> VocabStudy {
+        VocabStudy {
+            session: RwSignal::new(None),
+            queue: RwSignal::new(Vec::new()),
+            index: RwSignal::new(0),
+            answered: RwSignal::new(false),
+            flipped: RwSignal::new(false),
+            picked: RwSignal::new(None),
+            choices: RwSignal::new(Vec::new()),
+            typed: RwSignal::new(String::new()),
+            typed_ok: RwSignal::new(None),
+            wrong: RwSignal::new(Vec::new()),
+            save_error: RwSignal::new(String::new()),
+        }
     }
-});
+);
 
 impl VocabStudy {
     pub fn current(self) -> Option<Word> {
@@ -313,7 +347,9 @@ impl VocabStudy {
             (Some(w), Some(s)) => match choice_direction(s.mode) {
                 Some(dir) => {
                     let range_words = words().in_range(s.range.from, s.range.to);
-                    words().list.with_untracked(|all| make_choices(&w, dir, &range_words, all, &mut MathRandom, 4))
+                    words().list.with_untracked(|all| {
+                        make_choices(&w, dir, &range_words, all, &mut MathRandom, 4)
+                    })
                 }
                 None => Vec::new(),
             },
@@ -374,7 +410,9 @@ impl VocabStudy {
         if self.answered.get_untracked() || k >= self.choices.with_untracked(Vec::len) {
             return;
         }
-        let Some(w) = untrack(|| self.current()) else { return };
+        let Some(w) = untrack(|| self.current()) else {
+            return;
+        };
         self.picked.set(Some(k));
         let ok = self.choices.with_untracked(|c| c.get(k).map(|c| c.n)) == Some(w.n);
         self.record(ok).await;
@@ -382,7 +420,9 @@ impl VocabStudy {
 
     /// 正しい答え（タイピングは原形、穴埋めは例文の中の形）
     pub fn expected(self) -> String {
-        let Some(w) = self.current() else { return String::new() };
+        let Some(w) = self.current() else {
+            return String::new();
+        };
         if self.mode() == Some(VocabMode::Fill) {
             return blank_info(&w).map(|b| b.answer).unwrap_or(w.en);
         }
@@ -397,11 +437,15 @@ impl VocabStudy {
         if normalize_answer(&typed).is_empty() {
             return;
         }
-        let Some(w) = untrack(|| self.current()) else { return };
+        let Some(w) = untrack(|| self.current()) else {
+            return;
+        };
         let ok = if untrack(|| self.mode()) == Some(VocabMode::Fill) {
             normalize_typed(&typed) == normalize_typed(&untrack(|| self.expected()))
         } else {
-            words().spellings.with_untracked(|sp| is_typed_correct(&w, &typed, sp))
+            words()
+                .spellings
+                .with_untracked(|sp| is_typed_correct(&w, &typed, sp))
         };
         self.typed_ok.set(Some(ok));
         self.record(ok).await;
@@ -431,8 +475,13 @@ impl VocabStudy {
     }
 
     fn finish(self) {
-        let Some(s) = self.session.get_untracked() else { return };
-        let done = VocabSession { finished_at: Some(to_local_iso(now_ms())), ..s.clone() };
+        let Some(s) = self.session.get_untracked() else {
+            return;
+        };
+        let done = VocabSession {
+            finished_at: Some(to_local_iso(now_ms())),
+            ..s.clone()
+        };
         super::spawn(async move {
             let _ = vocab_history().save_session(done).await;
         });
@@ -440,7 +489,9 @@ impl VocabStudy {
             mode: s.mode,
             range: s.range,
             review: s.review,
-            numbers: self.queue.with_untracked(|q| q.iter().map(|w| w.n).collect()),
+            numbers: self
+                .queue
+                .with_untracked(|q| q.iter().map(|w| w.n).collect()),
             wrong: self.wrong.get_untracked(),
         }));
         self.session.set(None);

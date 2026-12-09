@@ -123,7 +123,10 @@ pub fn clear_all(ops: &[Op]) -> Vec<Op> {
 
 /// 最後の「全部消す」より後の操作（描き直しに使う）
 pub fn visible_ops(ops: &[Op]) -> Vec<&StrokeOp> {
-    let start = ops.iter().rposition(|o| matches!(o, Op::Clear)).map_or(0, |i| i + 1);
+    let start = ops
+        .iter()
+        .rposition(|o| matches!(o, Op::Clear))
+        .map_or(0, |i| i + 1);
     ops[start..]
         .iter()
         .filter_map(|o| match o {
@@ -154,7 +157,11 @@ pub fn redo_step(ops: &mut Vec<Op>, redo: &mut Vec<Op>) {
 
 /// 画面上の座標を割合にする（幅を 1 とする。max_y は高さ ÷ 幅）
 pub fn normalize_point(x: f64, y: f64, size: f64, max_y: f64) -> Point {
-    Point { x: (x / size).clamp(0.0, 1.0), y: (y / size).min(max_y).max(0.0), p: None }
+    Point {
+        x: (x / size).clamp(0.0, 1.0),
+        y: (y / size).min(max_y).max(0.0),
+        p: None,
+    }
 }
 
 fn round_to(v: f64, k: f64) -> f64 {
@@ -197,11 +204,18 @@ fn sanitize_op(v: &Value) -> Option<Op> {
                     let q = p.as_object()?;
                     let x = q.get("x")?.as_f64()?;
                     let y = q.get("y")?.as_f64()?;
-                    let pr = q.get("p").and_then(Value::as_f64).filter(|v| (0.0..=1.0).contains(v));
+                    let pr = q
+                        .get("p")
+                        .and_then(Value::as_f64)
+                        .filter(|v| (0.0..=1.0).contains(v));
                     Some(Point { x, y, p: pr })
                 })
                 .collect();
-            Some(Op::Stroke(StrokeOp { tool: if t == "pen" { Tool::Pen } else { Tool::Eraser }, width, points }))
+            Some(Op::Stroke(StrokeOp {
+                tool: if t == "pen" { Tool::Pen } else { Tool::Eraser },
+                width,
+                points,
+            }))
         }
         _ => None,
     }
@@ -209,7 +223,10 @@ fn sanitize_op(v: &Value) -> Option<Op> {
 
 /// 保存された値を検査する。壊れた操作は捨てる
 pub fn sanitize_ops(value: Option<&Value>) -> Vec<Op> {
-    value.and_then(Value::as_array).map(|a| a.iter().filter_map(sanitize_op).collect()).unwrap_or_default()
+    value
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(sanitize_op).collect())
+        .unwrap_or_default()
 }
 
 pub fn ops_to_json(ops: &[Op]) -> Value {
@@ -274,14 +291,21 @@ pub struct Rect {
 
 impl From<crate::vocab::sheet::SheetRect> for Rect {
     fn from(r: crate::vocab::sheet::SheetRect) -> Self {
-        Rect { x: r.x, y: r.y, w: r.w, h: r.h }
+        Rect {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        }
     }
 }
 
 /// 線が四角（まわりに margin の余白をつけたもの）にかかっているか
 pub fn touches_rect(op: &StrokeOp, r: &Rect, margin: f64) -> bool {
     let pad = margin + op.width / 2.0;
-    op.points.iter().any(|p| p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad)
+    op.points.iter().any(|p| {
+        p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad
+    })
 }
 
 /// 紙面全体の手書きから、四角にかかる線だけを取り出し、四角の幅を 1 とする座標に直す。消しゴムの線も残す。
@@ -294,7 +318,15 @@ pub fn crop_ops(ops: &[Op], r: &Rect, margin: f64) -> Vec<Op> {
             Op::Stroke(StrokeOp {
                 tool: o.tool,
                 width: o.width / w,
-                points: o.points.iter().map(|p| Point { x: (p.x - r.x) / w, y: (p.y - r.y) / w, p: p.p }).collect(),
+                points: o
+                    .points
+                    .iter()
+                    .map(|p| Point {
+                        x: (p.x - r.x) / w,
+                        y: (p.y - r.y) / w,
+                        p: p.p,
+                    })
+                    .collect(),
             })
         })
         .collect()
@@ -302,19 +334,31 @@ pub fn crop_ops(ops: &[Op], r: &Rect, margin: f64) -> Vec<Op> {
 
 /// 四角の中に、ペンの線が見えているか（未記入の判定）
 pub fn has_ink_in_rect(ops: &[Op], r: &Rect) -> bool {
-    visible_ops(ops).iter().any(|o| o.tool == Tool::Pen && touches_rect(o, r, 0.0))
+    visible_ops(ops)
+        .iter()
+        .any(|o| o.tool == Tool::Pen && touches_rect(o, r, 0.0))
 }
 
 /// 四角をまわりに広げる
 pub fn expand_rect(r: &Rect, dx: f64, dy: f64) -> Rect {
-    Rect { x: r.x - dx, y: r.y - dy, w: r.w + dx * 2.0, h: r.h + dy * 2.0 }
+    Rect {
+        x: r.x - dx,
+        y: r.y - dy,
+        w: r.w + dx * 2.0,
+        h: r.h + dy * 2.0,
+    }
 }
 
 /// 四角を紙面（幅 1・高さ height）の中に収める
 pub fn clamp_rect(r: &Rect, height: f64) -> Rect {
     let x = r.x.max(0.0);
     let y = r.y.max(0.0);
-    Rect { x, y, w: ((r.x + r.w).min(1.0) - x).max(0.0), h: ((r.y + r.h).min(height) - y).max(0.0) }
+    Rect {
+        x,
+        y,
+        w: ((r.x + r.w).min(1.0) - x).max(0.0),
+        h: ((r.y + r.h).min(height) - y).max(0.0),
+    }
 }
 
 /// 採点画面で答えのまわりにつける余白（紙の幅を 1 とする割合）
@@ -343,5 +387,13 @@ pub fn grading_rect(r: &Rect, ops: &[Op], height: f64) -> Rect {
     y0 = y0.max(max.y);
     x1 = x1.min(max.x + max.w);
     y1 = y1.min(max.y + max.h);
-    clamp_rect(&Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, height)
+    clamp_rect(
+        &Rect {
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+        },
+        height,
+    )
 }

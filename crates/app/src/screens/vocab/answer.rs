@@ -13,7 +13,9 @@ use super::parts::{CorrectAnswer, OwnAnswer, TestPrompt};
 use crate::components::grading::GradingFrame;
 use crate::components::quiz::{MainButton, QuizNav, QuizTop, ToolBar};
 use crate::components::{Dialog, btn};
-use crate::dom::{InkShortcut, ink_shortcut, on_window_keydown, request_animation_frame, should_ignore_key};
+use crate::dom::{
+    InkShortcut, ink_shortcut, on_window_keydown, request_animation_frame, should_ignore_key,
+};
 use crate::handwriting::HandwritingCanvas;
 use crate::handwriting::renderer::ENGLISH_ASPECT;
 use crate::screens::kanji::answer::{InkPad, QuitDialog};
@@ -36,20 +38,38 @@ pub fn AnswerScreen() -> impl IntoView {
 
     let index = Memo::new(move |_| quiz.index());
     let total = Memo::new(move |_| quiz.len());
-    let word = Memo::new(move |_| quiz.question_id(index.get()).and_then(|id| words().get(&id)));
-    let ops = Memo::new(move |_| quiz.inks.with(|v| v.get(index.get()).cloned().unwrap_or_default()));
+    let word = Memo::new(move |_| {
+        quiz.question_id(index.get())
+            .and_then(|id| words().get(&id))
+    });
+    let ops = Memo::new(move |_| {
+        quiz.inks
+            .with(|v| v.get(index.get()).cloned().unwrap_or_default())
+    });
     let redo = Memo::new(move |_| pad.redo_of(index.get()));
     let is_last = move || index.get() + 1 == total.get();
-    let method = Memo::new(move |_| quiz.methods.with(|m| m.get(index.get()).copied().unwrap_or(InputMethod::Ink)));
+    let method = Memo::new(move |_| {
+        quiz.methods
+            .with(|m| m.get(index.get()).copied().unwrap_or(InputMethod::Ink))
+    });
     let kind = Memo::new(move |_| quiz.kind_at_tracked(index.get()));
     let choice_words = Memo::new(move |_| {
-        quiz.choices.with(|c| c.get(index.get()).map(|ns| ns.iter().filter_map(|n| words().get_n(*n)).collect::<Vec<Word>>()).unwrap_or_default())
+        quiz.choices.with(|c| {
+            c.get(index.get())
+                .map(|ns| {
+                    ns.iter()
+                        .filter_map(|n| words().get_n(*n))
+                        .collect::<Vec<Word>>()
+                })
+                .unwrap_or_default()
+        })
     });
     let input = NodeRef::<html::Input>::new();
     // 1問ずつ採点する回: 答え合わせをした問題は、その場で採点の画面にする
     let each = Memo::new(move |_| quiz.each());
     // 「分からない」を押した問題は、すぐ正しい答えを見せる（まとめて採点の回も）
-    let show_answer = Memo::new(move |_| quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get()));
+    let show_answer =
+        Memo::new(move |_| quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get()));
 
     guard_route(quiz, Route::EnWrite);
 
@@ -137,7 +157,12 @@ pub fn AnswerScreen() -> impl IntoView {
 
     let grading_box = NodeRef::<html::Div>::new();
     let (bw, bh) = use_box(grading_box);
-    let ink_width = Signal::derive(move || (bh.get() * 0.9 / ENGLISH_ASPECT).min(bw.get()).min(900.0).max(200.0));
+    let ink_width = Signal::derive(move || {
+        (bh.get() * 0.9 / ENGLISH_ASPECT)
+            .min(bw.get())
+            .min(900.0)
+            .max(200.0)
+    });
 
     let main = MainButton::new(
         Signal::derive(move || {
@@ -165,7 +190,9 @@ pub fn AnswerScreen() -> impl IntoView {
     let main = StoredValue::new(main);
 
     let body = move || {
-        let Some(w) = word.get() else { return ().into_any() };
+        let Some(w) = word.get() else {
+            return ().into_any();
+        };
         if show_answer.get() {
             return view! {
                 <GradingFrame

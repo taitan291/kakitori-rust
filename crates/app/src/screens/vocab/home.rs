@@ -2,9 +2,13 @@
 
 use kakitori_core::format::js_round;
 use kakitori_core::settings::VocabTarget;
-use kakitori_core::test_index::{CocetTest, TestPicks, format_word_list, picks_label, quiz_label, set_test_pick, test_label, toggle_quiz_pick};
+use kakitori_core::test_index::{
+    CocetTest, TestPicks, format_word_list, picks_label, quiz_label, set_test_pick, test_label,
+    toggle_quiz_pick,
+};
 use kakitori_core::vocab::modes::{
-    PRACTICE_MODES, QUIZ_MODES, TEST_MODES, TestMode, VocabMode, WRITE_MODES, mode_info, needs_sentence,
+    PRACTICE_MODES, QUIZ_MODES, TEST_MODES, TestMode, VocabMode, WRITE_MODES, mode_info,
+    needs_sentence,
 };
 use kakitori_core::vocab::paper::{EXAM_LAYOUT, EXAM_SIZE};
 use kakitori_core::vocab::records::{VocabRange, parse_range_input, sanitize_vocab_range};
@@ -35,7 +39,9 @@ fn how_style(how: &str) -> &'static str {
 }
 
 fn details_open(e: &leptos::ev::Event) -> Option<bool> {
-    e.target().and_then(|t| t.dyn_into::<web_sys::HtmlDetailsElement>().ok()).map(|d| d.open())
+    e.target()
+        .and_then(|t| t.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+        .map(|d| d.open())
 }
 
 /// モードの記号（A・B・C かアイコン）
@@ -65,15 +71,25 @@ pub fn HomeScreen() -> impl IntoView {
     let vs = vocab_settings();
     let quiz = vocab_quiz();
 
-    let initial = sanitize_vocab_range(vs.with_untracked(|s| s.range.clone()), w.max.get_untracked());
+    let initial = sanitize_vocab_range(
+        vs.with_untracked(|s| s.range.clone()),
+        w.max.get_untracked(),
+    );
     let from_text = RwSignal::new(initial.from.to_string());
     let to_text = RwSignal::new(initial.to.to_string());
     let notice = RwSignal::new(String::new());
 
-    let parsed = Memo::new(move |_| parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
+    let parsed =
+        Memo::new(move |_| parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
     let range = Memo::new(move |_| parsed.get().unwrap_or_else(|_| initial.clone()));
     // 範囲を定期テスト（小テストの組み合わせ）で決めるとき（仕様書 9.6）。テストをまたいで選べる
-    let picks = Memo::new(move |_| if w.tests.with(Vec::is_empty) { None } else { vs.with(|s| s.picks.clone()) });
+    let picks = Memo::new(move |_| {
+        if w.tests.with(Vec::is_empty) {
+            None
+        } else {
+            vs.with(|s| s.picks.clone())
+        }
+    });
     let range_words = Memo::new(move |_| match picks.get() {
         Some(p) => w.in_picks(&p),
         None => {
@@ -81,20 +97,36 @@ pub fn HomeScreen() -> impl IntoView {
             w.in_range(r.from, r.to)
         }
     });
-    let ok = Memo::new(move |_| if picks.with(Option::is_some) { !range_words.with(Vec::is_empty) } else { parsed.with(Result::is_ok) });
+    let ok = Memo::new(move |_| {
+        if picks.with(Option::is_some) {
+            !range_words.with(Vec::is_empty)
+        } else {
+            parsed.with(Result::is_ok)
+        }
+    });
     // 記録に残す範囲（テストのときは、選んだ単語の最初から最後まで）
     let session_range = Memo::new(move |_| {
         if picks.with(Option::is_some) {
-            range_words.with(|ws| Some(VocabRange { from: ws.first()?.n, to: ws.last()?.n }))
+            range_words.with(|ws| {
+                Some(VocabRange {
+                    from: ws.first()?.n,
+                    to: ws.last()?.n,
+                })
+            })
         } else {
             parsed.get().ok()
         }
     });
-    let summary = Memo::new(move |_| h.attempts.with(|a| range_words.with(|ws| words_summary(a, ws))));
+    let summary = Memo::new(move |_| {
+        h.attempts
+            .with(|a| range_words.with(|ws| words_summary(a, ws)))
+    });
 
     // 範囲の決め方を変える。定期テストにしたときは、いちばん新しいテストをすべて選ぶ
     let choose_mode = move |mode: String| {
-        let newest = w.tests.with_untracked(|t| t.first().map(|t| t.info.id.clone()));
+        let newest = w
+            .tests
+            .with_untracked(|t| t.first().map(|t| t.info.id.clone()));
         update_vocab_settings(|s| {
             s.picks = match newest {
                 Some(id) if mode == "test" => Some(TestPicks(vec![(id, None)])),
@@ -123,10 +155,21 @@ pub fn HomeScreen() -> impl IntoView {
         }
     };
 
-    let review_in_range = Memo::new(move |_| h.review.with(|r| range_words.with(|ws| ws.iter().filter(|x| r.contains(&x.id())).count())));
-    let with_sentence = Memo::new(move |_| range_words.with(|ws| ws.iter().filter(|x| blank_info(x).is_some()).count()));
+    let review_in_range = Memo::new(move |_| {
+        h.review
+            .with(|r| range_words.with(|ws| ws.iter().filter(|x| r.contains(&x.id())).count()))
+    });
+    let with_sentence = Memo::new(move |_| {
+        range_words.with(|ws| ws.iter().filter(|x| blank_info(x).is_some()).count())
+    });
     let target = Memo::new(move |_| vs.with(|s| s.target));
-    let target_count = Memo::new(move |_| if target.get() == VocabTarget::Review { review_in_range.get() } else { range_words.with(Vec::len) });
+    let target_count = Memo::new(move |_| {
+        if target.get() == VocabTarget::Review {
+            review_in_range.get()
+        } else {
+            range_words.with(Vec::len)
+        }
+    });
 
     // 正しい範囲になったら保存する（次に開いたときに復元）
     Effect::new(move |_| {
@@ -161,20 +204,28 @@ pub fn HomeScreen() -> impl IntoView {
         let tc = target_count.get();
         format!(
             "{}・{}問",
-            if target.get() == VocabTarget::Review { format!("復習リスト（{}語）", review_in_range.get()) } else { "全部".into() },
+            if target.get() == VocabTarget::Review {
+                format!("復習リスト（{}語）", review_in_range.get())
+            } else {
+                "全部".into()
+            },
             if count > 0 { count.min(tc) } else { tc }
         )
     };
 
     let start = move |mode: VocabMode| {
         notice.set(String::new());
-        let Some(r) = session_range.get_untracked() else { return };
+        let Some(r) = session_range.get_untracked() else {
+            return;
+        };
         if !ok.get_untracked() {
             return;
         }
         let review = target.get_untracked() == VocabTarget::Review;
         let ws = range_words.get_untracked();
-        let list = h.review.with_untracked(|rl| candidate_words(&ws, mode, review.then_some(rl)));
+        let list = h
+            .review
+            .with_untracked(|rl| candidate_words(&ws, mode, review.then_some(rl)));
         if list.is_empty() {
             notice.set(
                 if review {
@@ -190,13 +241,19 @@ pub fn HomeScreen() -> impl IntoView {
         }
         let count = vs.with_untracked(|s| s.count);
         if let Some(tm) = TestMode::of(mode) {
-            let paper = w.list.with_untracked(|all| make_paper(tm, &list, count, &ws, all));
+            let paper = w
+                .list
+                .with_untracked(|all| make_paper(tm, &list, count, &ws, all));
             let subtitle = match picks.get_untracked() {
                 Some(p) => w.tests.with_untracked(|t| picks_label(t, &p)),
                 None => range_subtitle(&r),
             };
             spawn(async move {
-                let sheet = if tm == TestMode::Exam { Some(make_sheet(&paper, &subtitle).await) } else { None };
+                let sheet = if tm == TestMode::Exam {
+                    Some(make_sheet(&paper, &subtitle).await)
+                } else {
+                    None
+                };
                 launcher().launch_vocab(paper, r, review, sheet);
             });
         } else {

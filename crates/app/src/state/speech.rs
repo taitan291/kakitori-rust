@@ -12,8 +12,15 @@ use crate::dom::window;
 
 const LANG: &str = "en-US";
 /// 聞き取りやすい声（端末の中にあるもの）。上ほど優先
-const PREFERRED: [&str; 7] =
-    ["Samantha", "Ava", "Allison", "Susan", "Microsoft Aria", "Microsoft Jenny", "Microsoft Zira"];
+const PREFERRED: [&str; 7] = [
+    "Samantha",
+    "Ava",
+    "Allison",
+    "Susan",
+    "Microsoft Aria",
+    "Microsoft Jenny",
+    "Microsoft Zira",
+];
 
 /// 読み上げの声のうち、選ぶのに使うところ
 pub struct VoiceLike<'a> {
@@ -29,12 +36,22 @@ fn norm(lang: &str) -> String {
 /// アメリカ英語の声を1つ選ぶ（位置を返す）。en-US の声を、端末の中にある・聞き取りやすい名前の順に選ぶ。
 /// en-US がなければほかの英語、英語の声がなければ None（ブラウザに任せる）
 pub fn pick_voice(voices: &[VoiceLike]) -> Option<usize> {
-    let us: Vec<usize> = (0..voices.len()).filter(|&i| norm(voices[i].lang) == "en-us").collect();
-    let pool: Vec<usize> =
-        if !us.is_empty() { us } else { (0..voices.len()).filter(|&i| norm(voices[i].lang).starts_with("en")).collect() };
+    let us: Vec<usize> = (0..voices.len())
+        .filter(|&i| norm(voices[i].lang) == "en-us")
+        .collect();
+    let pool: Vec<usize> = if !us.is_empty() {
+        us
+    } else {
+        (0..voices.len())
+            .filter(|&i| norm(voices[i].lang).starts_with("en"))
+            .collect()
+    };
     let rank = |i: usize| {
         let v = &voices[i];
-        let p = PREFERRED.iter().position(|p| v.name.starts_with(p)).unwrap_or(PREFERRED.len());
+        let p = PREFERRED
+            .iter()
+            .position(|p| v.name.starts_with(p))
+            .unwrap_or(PREFERRED.len());
         (if v.local_service { 0 } else { 100 }) + p
     };
     // 安定した並べ替えで最初のもの（同じ順位なら一覧の前のもの）
@@ -55,11 +72,23 @@ fn synth() -> Option<SpeechSynthesis> {
 
 fn load_voice() {
     let Some(s) = synth() else { return };
-    let list: Vec<SpeechSynthesisVoice> =
-        s.get_voices().iter().filter_map(|v| v.dyn_into::<SpeechSynthesisVoice>().ok()).collect();
-    let names: Vec<(String, String, bool)> = list.iter().map(|v| (v.name(), v.lang(), v.local_service())).collect();
-    let likes: Vec<VoiceLike> =
-        names.iter().map(|(n, l, s)| VoiceLike { name: n, lang: l, local_service: *s }).collect();
+    let list: Vec<SpeechSynthesisVoice> = s
+        .get_voices()
+        .iter()
+        .filter_map(|v| v.dyn_into::<SpeechSynthesisVoice>().ok())
+        .collect();
+    let names: Vec<(String, String, bool)> = list
+        .iter()
+        .map(|v| (v.name(), v.lang(), v.local_service()))
+        .collect();
+    let likes: Vec<VoiceLike> = names
+        .iter()
+        .map(|(n, l, s)| VoiceLike {
+            name: n,
+            lang: l,
+            local_service: *s,
+        })
+        .collect();
     let v = pick_voice(&likes).map(|i| list[i].clone());
     VOICE.with(|c| *c.borrow_mut() = v);
 }
@@ -75,7 +104,8 @@ pub fn init() {
 
 /// この端末で読み上げができるか
 pub fn can_speak() -> bool {
-    synth().is_some() && js_sys::Reflect::has(&window(), &"SpeechSynthesisUtterance".into()).unwrap_or(false)
+    synth().is_some()
+        && js_sys::Reflect::has(&window(), &"SpeechSynthesisUtterance".into()).unwrap_or(false)
 }
 
 /// 英語を読み上げる。読んでいる途中なら止めてから読む。
@@ -89,7 +119,9 @@ pub fn speak(text: &str) {
         load_voice();
     }
     s.cancel();
-    let Ok(u) = SpeechSynthesisUtterance::new_with_text(text) else { return };
+    let Ok(u) = SpeechSynthesisUtterance::new_with_text(text) else {
+        return;
+    };
     VOICE.with(|c| {
         let v = c.borrow();
         u.set_lang(&v.as_ref().map(|v| v.lang()).unwrap_or_else(|| LANG.into()));
@@ -107,8 +139,16 @@ mod tests {
 
     #[test]
     fn picks_us_voice() {
-        let v = |name, lang, local_service| VoiceLike { name, lang, local_service };
-        let voices = [v("Daniel", "en-GB", true), v("Google US English", "en-US", false), v("Samantha", "en_US", true)];
+        let v = |name, lang, local_service| VoiceLike {
+            name,
+            lang,
+            local_service,
+        };
+        let voices = [
+            v("Daniel", "en-GB", true),
+            v("Google US English", "en-US", false),
+            v("Samantha", "en_US", true),
+        ];
         assert_eq!(pick_voice(&voices), Some(2));
         let voices = [v("Daniel", "en-GB", true), v("Kyoko", "ja-JP", true)];
         assert_eq!(pick_voice(&voices), Some(0));

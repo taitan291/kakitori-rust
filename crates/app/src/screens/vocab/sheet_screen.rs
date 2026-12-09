@@ -14,8 +14,8 @@ use super::sheet::{SheetFileKind, download_pdf, sheet_pdf};
 use crate::components::quiz::ToolBar;
 use crate::components::{Dialog, Icon, IconName, btn};
 use crate::dom::{
-    InkShortcut, cancel_animation_frame, document, ink_shortcut, on_event_nonpassive, on_window_keydown, request_animation_frame,
-    should_ignore_key, window,
+    InkShortcut, cancel_animation_frame, document, ink_shortcut, on_event_nonpassive,
+    on_window_keydown, request_animation_frame, should_ignore_key, window,
 };
 use crate::handwriting::SheetInk;
 use crate::handwriting::canvas::watch_size;
@@ -71,14 +71,21 @@ pub fn SheetScreen() -> impl IntoView {
     let size = Signal::derive(move || (fit_width.get() * zoom.get()).max(200.0));
     // 「分からない」を押した問題の正しい答え（紙面に赤で書く）。ほかの問題は空
     let shown_answers = Memo::new(move |_| {
-        let ids = quiz.quiz.with(|q| q.as_ref().map(|q| q.question_ids.clone()).unwrap_or_default());
+        let ids = quiz.quiz.with(|q| {
+            q.as_ref()
+                .map(|q| q.question_ids.clone())
+                .unwrap_or_default()
+        });
         ids.iter()
             .enumerate()
             .map(|(i, id)| {
                 if !quiz.gave_up_at(i) {
                     return String::new();
                 }
-                words().get(id).map(|w| sheet_answer_text(&w, quiz.kind_at_tracked(i))).unwrap_or_default()
+                words()
+                    .get(id)
+                    .map(|w| sheet_answer_text(&w, quiz.kind_at_tracked(i)))
+                    .unwrap_or_default()
             })
             .collect::<Vec<_>>()
     });
@@ -90,7 +97,9 @@ pub fn SheetScreen() -> impl IntoView {
     Effect::new(move |_| {
         let Some(el) = scroller.get() else { return };
         let e2 = el.clone();
-        watch.set_value(watch_size(&el, move |_, _| fit_width.set((e2.client_width() as f64 - 16.0).min(1100.0))));
+        watch.set_value(watch_size(&el, move |_, _| {
+            fit_width.set((e2.client_width() as f64 - 16.0).min(1100.0))
+        }));
     });
 
     let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
@@ -118,30 +127,44 @@ pub fn SheetScreen() -> impl IntoView {
     };
     // 倍率を変えて描き直す。見えている所の真ん中が動かないようにスクロールを合わせる
     let zoom_to = move |next: f64| {
-        let Some(el) = scroller.get_untracked() else { return };
+        let Some(el) = scroller.get_untracked() else {
+            return;
+        };
         let z = clamp_zoom(next);
         if z == zoom.get_untracked() {
             return;
         }
-        let (cx, cy) = (el.client_width() as f64 / 2.0, el.client_height() as f64 / 2.0);
+        let (cx, cy) = (
+            el.client_width() as f64 / 2.0,
+            el.client_height() as f64 / 2.0,
+        );
         let s0 = size.get_untracked();
         let at = page_origin().map(|(ax, ay)| ((cx - ax) / s0, (cy - ay) / s0));
         zoom.set(z);
         let s1 = size.get_untracked();
         // 画面の描き直しを待たずに大きさを当てて、新しい位置を測る
-        if let (Some(pg), Some(h)) = (page.get_untracked(), sheet.with_untracked(|s| s.as_ref().map(|s| s.height))) {
+        if let (Some(pg), Some(h)) = (
+            page.get_untracked(),
+            sheet.with_untracked(|s| s.as_ref().map(|s| s.height)),
+        ) {
             let st = web_sys::HtmlElement::style(&pg);
             let _ = st.set_property("width", &format!("{s1}px"));
             let _ = st.set_property("height", &format!("{}px", s1 * h));
         }
-        let (Some((x, y)), Some((ax2, ay2))) = (at, page_origin()) else { return };
+        let (Some((x, y)), Some((ax2, ay2))) = (at, page_origin()) else {
+            return;
+        };
         el.set_scroll_left(el.scroll_left() + (ax2 - (cx - x * s1)) as i32);
         el.set_scroll_top(el.scroll_top() + (ay2 - (cy - y * s1)) as i32);
     };
     // ＋−ボタン・キー: 25% ずつ（25% の倍数にそろえる）
     let step_zoom = move |dir: i32| {
         let z = zoom.get_untracked();
-        zoom_to(if dir > 0 { (z * 4.0 + 1e-6).floor() / 4.0 + 0.25 } else { (z * 4.0 - 1e-6).ceil() / 4.0 - 0.25 });
+        zoom_to(if dir > 0 {
+            (z * 4.0 + 1e-6).floor() / 4.0 + 0.25
+        } else {
+            (z * 4.0 - 1e-6).ceil() / 4.0 - 0.25
+        });
     };
     // バーを動かしている間は、1コマに1回だけ描き直す
     let pending_zoom = StoredValue::new(None::<f64>);
@@ -184,7 +207,9 @@ pub fn SheetScreen() -> impl IntoView {
     });
 
     let download = move |with_ink: bool| {
-        let Some(layout) = sheet.get_untracked() else { return };
+        let Some(layout) = sheet.get_untracked() else {
+            return;
+        };
         if pdf_busy.get_untracked() {
             return;
         }
@@ -194,7 +219,14 @@ pub fn SheetScreen() -> impl IntoView {
         let ink = with_ink.then(|| ops.get_untracked());
         spawn(async move {
             match sheet_pdf(&layout, None, ink.as_deref()).await {
-                Ok(bytes) => download_pdf(&bytes, if with_ink { SheetFileKind::Written } else { SheetFileKind::Questions }),
+                Ok(bytes) => download_pdf(
+                    &bytes,
+                    if with_ink {
+                        SheetFileKind::Written
+                    } else {
+                        SheetFileKind::Questions
+                    },
+                ),
                 Err(e) => pdf_error.set(format!("PDF を作れませんでした: {e}")),
             }
             pdf_busy.set(false);
@@ -233,7 +265,13 @@ pub fn SheetScreen() -> impl IntoView {
         match e.key().as_str() {
             "e" => {
                 hand.set(false);
-                tool.update(|t| *t = if *t == Tool::Pen { Tool::Eraser } else { Tool::Pen });
+                tool.update(|t| {
+                    *t = if *t == Tool::Pen {
+                        Tool::Eraser
+                    } else {
+                        Tool::Pen
+                    }
+                });
             }
             "h" => hand.update(|h| *h = !*h),
             "+" | "=" => step_zoom(1),
@@ -243,7 +281,9 @@ pub fn SheetScreen() -> impl IntoView {
         }
     });
 
-    let toggle_details = |sig: RwSignal<bool>| move |e: web_sys::Event| sig.set(event_target::<web_sys::HtmlDetailsElement>(&e).open());
+    let toggle_details = |sig: RwSignal<bool>| {
+        move |e: web_sys::Event| sig.set(event_target::<web_sys::HtmlDetailsElement>(&e).open())
+    };
 
     let body = move || {
         let s = sheet.get()?;

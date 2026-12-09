@@ -71,7 +71,10 @@ pub fn status_of(id: &str, tried: &HashSet<String>, review: &dyn Contains) -> It
 
 /// 解いたことのある問題のID
 pub fn tried_ids<T: AnswerRecord>(attempts: &[T]) -> HashSet<String> {
-    attempts.iter().map(|a| a.question_id().to_string()).collect()
+    attempts
+        .iter()
+        .map(|a| a.question_id().to_string())
+        .collect()
 }
 
 /// ids（範囲の問題）の「覚えた／復習中／まだ」の数とID
@@ -134,7 +137,10 @@ pub fn nights_of<T: AnswerRecord>(
     limit: usize,
 ) -> Vec<Night> {
     let filtered: Vec<&T> = match ids {
-        Some(ids) => attempts.iter().filter(|a| ids.contains(a.question_id())).collect(),
+        Some(ids) => attempts
+            .iter()
+            .filter(|a| ids.contains(a.question_id()))
+            .collect(),
         None => attempts.iter().collect(),
     };
     let sorted = sort_refs(filtered);
@@ -161,13 +167,23 @@ pub fn nights_of<T: AnswerRecord>(
     let shown_len = dates.len().min(limit);
     let shown = &dates[dates.len() - shown_len..];
     let before = (dates.len() as isize) - (shown_len as isize) - 1;
-    let mut prev = if before >= 0 { known_after(dates.get(before as usize)) } else { 0 } as i64;
+    let mut prev = if before >= 0 {
+        known_after(dates.get(before as usize))
+    } else {
+        0
+    } as i64;
     shown
         .iter()
         .map(|date| {
             let known = known_after(Some(date));
             let (total, correct) = counts[date];
-            let n = Night { date: date.clone(), total, correct, known, gained: known as i64 - prev };
+            let n = Night {
+                date: date.clone(),
+                total,
+                correct,
+                known,
+                gained: known as i64 - prev,
+            };
             prev = known as i64;
             n
         })
@@ -176,11 +192,17 @@ pub fn nights_of<T: AnswerRecord>(
 
 /// 参照の列を、解答記録の古い順に並べる（sort_attempts と同じ順）
 pub fn sort_refs<T: AnswerRecord>(list: Vec<&T>) -> Vec<&T> {
-    let mut keyed: Vec<(f64, &T)> =
-        list.into_iter().map(|a| (parse_date_ms(a.answered_at()).unwrap_or(f64::NAN), a)).collect();
+    let mut keyed: Vec<(f64, &T)> = list
+        .into_iter()
+        .map(|a| (parse_date_ms(a.answered_at()).unwrap_or(f64::NAN), a))
+        .collect();
     keyed.sort_by(|(ta, a), (tb, b)| {
         let d = ta - tb;
-        if d != 0.0 && !d.is_nan() { d.partial_cmp(&0.0).unwrap() } else { a.id().cmp(b.id()) }
+        if d != 0.0 && !d.is_nan() {
+            d.partial_cmp(&0.0).unwrap()
+        } else {
+            a.id().cmp(b.id())
+        }
     });
     keyed.into_iter().map(|(_, a)| a).collect()
 }
@@ -253,7 +275,12 @@ pub enum ItemSortKey {
 }
 
 /// 1つずつの一覧の並べ替え（同じ値どうしは元の順のまま。reverse はその順も逆）
-pub fn sort_items<T: Clone>(items: &[T], stat: impl Fn(&T) -> &StatItem, key: ItemSortKey, reverse: bool) -> Vec<T> {
+pub fn sort_items<T: Clone>(
+    items: &[T],
+    stat: impl Fn(&T) -> &StatItem,
+    key: ItemSortKey,
+    reverse: bool,
+) -> Vec<T> {
     let sign = if reverse { -1.0 } else { 1.0 };
     let value = |s: &StatItem| -> f64 {
         match key {
@@ -269,12 +296,22 @@ pub fn sort_items<T: Clone>(items: &[T], stat: impl Fn(&T) -> &StatItem, key: It
             ItemSortKey::Order => 0.0,
         }
     };
-    let mut idx: Vec<(usize, f64)> = items.iter().enumerate().map(|(i, s)| (i, value(stat(s)))).collect();
+    let mut idx: Vec<(usize, f64)> = items
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (i, value(stat(s))))
+        .collect();
     idx.sort_by(|(ia, va), (ib, vb)| {
         let d = va - vb;
         // JavaScript の `sign * (d || ia - ib)`（∞-∞ の NaN も位置の比較へ）
-        let base = if d != 0.0 && !d.is_nan() { d } else { *ia as f64 - *ib as f64 };
-        (sign * base).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
+        let base = if d != 0.0 && !d.is_nan() {
+            d
+        } else {
+            *ia as f64 - *ib as f64
+        };
+        (sign * base)
+            .partial_cmp(&0.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
     });
     idx.into_iter().map(|(i, _)| items[i].clone()).collect()
 }

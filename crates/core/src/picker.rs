@@ -7,7 +7,11 @@ use crate::review::ReviewEntry;
 
 fn unique(candidates: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
-    candidates.iter().filter(|id| seen.insert(id.as_str())).cloned().collect()
+    candidates
+        .iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// 候補から count 問をランダムに選び、順番もランダムにする（仕様書 9.4）。
@@ -28,8 +32,16 @@ pub fn pick_prioritized(
     rng: &mut dyn Rng,
 ) -> Vec<String> {
     let u = unique(candidates);
-    let first: Vec<String> = u.iter().filter(|id| priority.contains(*id)).cloned().collect();
-    let rest: Vec<String> = u.iter().filter(|id| !priority.contains(*id)).cloned().collect();
+    let first: Vec<String> = u
+        .iter()
+        .filter(|id| priority.contains(*id))
+        .cloned()
+        .collect();
+    let rest: Vec<String> = u
+        .iter()
+        .filter(|id| !priority.contains(*id))
+        .cloned()
+        .collect();
     let first = shuffle(&first, rng);
     let rest = shuffle(&rest, rng);
     let n = count.min(u.len());
@@ -39,9 +51,20 @@ pub fn pick_prioritized(
 }
 
 /// 優先する問題: 最後の解答が × の問題と、まだ一度も解いていない問題
-pub fn priority_ids(candidates: &[String], latest: &HashMap<String, bool>) -> (Vec<String>, Vec<String>) {
-    let wrong = candidates.iter().filter(|id| latest.get(*id) == Some(&false)).cloned().collect();
-    let unanswered = candidates.iter().filter(|id| !latest.contains_key(*id)).cloned().collect();
+pub fn priority_ids(
+    candidates: &[String],
+    latest: &HashMap<String, bool>,
+) -> (Vec<String>, Vec<String>) {
+    let wrong = candidates
+        .iter()
+        .filter(|id| latest.get(*id) == Some(&false))
+        .cloned()
+        .collect();
+    let unanswered = candidates
+        .iter()
+        .filter(|id| !latest.contains_key(*id))
+        .cloned()
+        .collect();
     (wrong, unanswered)
 }
 
@@ -49,8 +72,16 @@ pub fn priority_ids(candidates: &[String], latest: &HashMap<String, bool>) -> (V
 /// 選んだ中の順番はランダムにする。同じ優先度の中ではランダム。
 pub fn pick_review(entries: &[ReviewEntry], count: usize, rng: &mut dyn Rng) -> Vec<String> {
     let mut prioritized = shuffle(entries, rng);
-    prioritized.sort_by(|a, b| a.streak.cmp(&b.streak).then(b.wrong_count.cmp(&a.wrong_count)));
-    let chosen: Vec<String> = prioritized.into_iter().take(count).map(|e| e.question_id).collect();
+    prioritized.sort_by(|a, b| {
+        a.streak
+            .cmp(&b.streak)
+            .then(b.wrong_count.cmp(&a.wrong_count))
+    });
+    let chosen: Vec<String> = prioritized
+        .into_iter()
+        .take(count)
+        .map(|e| e.question_id)
+        .collect();
     shuffle(&chosen, rng)
 }
 
@@ -59,5 +90,9 @@ pub const ALL_QUESTIONS: usize = 0;
 
 /// 実際に出す問題数。「すべて」なら対象の全部、多すぎる指定は対象の数まで
 pub fn resolve_count(wanted: usize, available: usize) -> usize {
-    if wanted == ALL_QUESTIONS { available } else { wanted.min(available) }
+    if wanted == ALL_QUESTIONS {
+        available
+    } else {
+        wanted.min(available)
+    }
 }

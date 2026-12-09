@@ -65,7 +65,12 @@ pub fn PracticeScreen() -> impl IntoView {
 
     let by_question = Memo::new(move |_| q.list.with(|l| h.stats(l, None).by_question));
     let list_of = move |s: PracticeSource| {
-        Memo::new(move |_| q.list.with(|l| h.review.with(|r| by_question.with(|st| practice_questions(l, r, st, s)))))
+        Memo::new(move |_| {
+            q.list.with(|l| {
+                h.review
+                    .with(|r| by_question.with(|st| practice_questions(l, r, st, s)))
+            })
+        })
     };
     let review_list = list_of(PracticeSource::Review);
     let missed_list = list_of(PracticeSource::Missed);
@@ -75,8 +80,12 @@ pub fn PracticeScreen() -> impl IntoView {
     let plan = practice_plan().get_untracked();
     on_cleanup(|| practice_plan().set(None));
     let plan_kind = plan.as_ref().map(|p| p.kind);
-    let plan_list: Option<Vec<Question>> =
-        plan.as_ref().map(|p| p.question_ids.iter().filter_map(|id| q.get_untracked(id)).collect());
+    let plan_list: Option<Vec<Question>> = plan.as_ref().map(|p| {
+        p.question_ids
+            .iter()
+            .filter_map(|id| q.get_untracked(id))
+            .collect()
+    });
     let plan = StoredValue::new(plan);
     let finish_and_retry = move || {
         if let Some(p) = plan.get_value() {
@@ -92,27 +101,57 @@ pub fn PracticeScreen() -> impl IntoView {
         PracticeSource::Missed => missed_list.get(),
         PracticeSource::All => all_list.get(),
     });
-    let range = Memo::new(move |_| chosen.get().unwrap_or_else(|| source_list.with(|l| all_rounds_range(l))));
+    let range = Memo::new(move |_| {
+        chosen
+            .get()
+            .unwrap_or_else(|| source_list.with(|l| all_rounds_range(l)))
+    });
     let list = Memo::new(move |_| {
         if let Some(p) = &plan_list {
             return p.clone();
         }
-        let ids: HashSet<String> = source_list.with(|l| range.with(|r| resolve_range(l, r))).into_iter().collect();
-        let base: Vec<Question> = source_list.with(|l| l.iter().filter(|x| ids.contains(&x.id)).cloned().collect());
+        let ids: HashSet<String> = source_list
+            .with(|l| range.with(|r| resolve_range(l, r)))
+            .into_iter()
+            .collect();
+        let base: Vec<Question> =
+            source_list.with(|l| l.iter().filter(|x| ids.contains(&x.id)).cloned().collect());
         if !shuffled.get() {
             return base;
         }
         seed.track();
         shuffle(&base, &mut MathRandom)
     });
-    let question = Memo::new(move |_| list.with(|l| if l.is_empty() { None } else { Some(l[index.get().min(l.len() - 1)].clone()) }));
+    let question = Memo::new(move |_| {
+        list.with(|l| {
+            if l.is_empty() {
+                None
+            } else {
+                Some(l[index.get().min(l.len() - 1)].clone())
+            }
+        })
+    });
     let qid = Memo::new(move |_| question.with(|x| x.as_ref().map(|x| x.id.clone())));
-    let ops = Memo::new(move |_| qid.with(|id| id.as_ref().and_then(|id| inks.with(|m| m.get(id).cloned())).unwrap_or_default()));
-    let redo = Memo::new(move |_| qid.with(|id| id.as_ref().and_then(|id| redos.with(|m| m.get(id).cloned())).unwrap_or_default()));
+    let ops = Memo::new(move |_| {
+        qid.with(|id| {
+            id.as_ref()
+                .and_then(|id| inks.with(|m| m.get(id).cloned()))
+                .unwrap_or_default()
+        })
+    });
+    let redo = Memo::new(move |_| {
+        qid.with(|id| {
+            id.as_ref()
+                .and_then(|id| redos.with(|m| m.get(id).cloned()))
+                .unwrap_or_default()
+        })
+    });
     let len = Memo::new(move |_| list.with(Vec::len));
 
     let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
-        let Some(id) = qid.get_untracked() else { return };
+        let Some(id) = qid.get_untracked() else {
+            return;
+        };
         inks.update(|m| {
             m.insert(id.clone(), next);
         });
@@ -160,7 +199,13 @@ pub fn PracticeScreen() -> impl IntoView {
             "ArrowRight" => go_to(i + 1),
             "ArrowLeft" => go_to(i - 1),
             k if k.eq_ignore_ascii_case("h") => hidden.update(|v| *v = !*v),
-            k if k.eq_ignore_ascii_case("e") => tool.update(|t| *t = if *t == Tool::Pen { Tool::Eraser } else { Tool::Pen }),
+            k if k.eq_ignore_ascii_case("e") => tool.update(|t| {
+                *t = if *t == Tool::Pen {
+                    Tool::Eraser
+                } else {
+                    Tool::Pen
+                }
+            }),
             _ => {}
         }
     });
@@ -232,7 +277,9 @@ pub fn PracticeScreen() -> impl IntoView {
     let nav = move || {
         if is_plan_last() {
             let t = plan_text(plan_kind.unwrap_or(PlanKind::Retry));
-            let main = MainButton::new(t.short.to_string(), move || finish_and_retry()).aria(t.finish).arrow(true);
+            let main = MainButton::new(t.short.to_string(), move || finish_and_retry())
+                .aria(t.finish)
+                .arrow(true);
             view! {
                 <QuizNav
                     on_prev=move |_| go_to(index.get_untracked() as isize - 1)
@@ -242,10 +289,12 @@ pub fn PracticeScreen() -> impl IntoView {
             }
             .into_any()
         } else {
-            let main = MainButton::new("次".to_string(), move || go_to(index.get_untracked() as isize + 1))
-                .aria("次の問題")
-                .arrow(true)
-                .disabled(Signal::derive(move || index.get() + 1 >= len.get()));
+            let main = MainButton::new("次".to_string(), move || {
+                go_to(index.get_untracked() as isize + 1)
+            })
+            .aria("次の問題")
+            .arrow(true)
+            .disabled(Signal::derive(move || index.get() + 1 >= len.get()));
             view! {
                 <QuizNav
                     on_prev=move |_| go_to(index.get_untracked() as isize - 1)

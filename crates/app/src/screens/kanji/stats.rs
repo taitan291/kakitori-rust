@@ -3,7 +3,9 @@
 use std::collections::HashSet;
 
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
-use kakitori_core::kanji::stats::{KanjiItem, kanji_items, kanji_sections, matches_kanji, weak_kanji};
+use kakitori_core::kanji::stats::{
+    KanjiItem, kanji_items, kanji_sections, matches_kanji, weak_kanji,
+};
 use kakitori_core::progress::{nights_of, progress_of, tried_ids};
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::types::Mode;
@@ -30,16 +32,29 @@ pub fn StatsScreen() -> impl IntoView {
     let q = questions();
     let h = history();
     let s = Memo::new(move |_| q.list.with(|l| q.scope.with(|sc| h.stats(l, sc.as_ref()))));
-    let ids = Memo::new(move |_| q.list.with(|l| l.iter().map(|x| x.id.clone()).collect::<Vec<_>>()));
+    let ids = Memo::new(move |_| {
+        q.list
+            .with(|l| l.iter().map(|x| x.id.clone()).collect::<Vec<_>>())
+    });
     let tried = Memo::new(move |_| h.attempts.with(|a| tried_ids(a)));
-    let progress = Memo::new(move |_| ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
-    let items = Memo::new(move |_| q.list.with(|l| s.with(|s| h.review.with(|r| kanji_items(l, &s.by_question, r)))));
+    let progress =
+        Memo::new(move |_| ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
+    let items = Memo::new(move |_| {
+        q.list
+            .with(|l| s.with(|s| h.review.with(|r| kanji_items(l, &s.by_question, r))))
+    });
     let weak = Memo::new(move |_| items.with(|i| weak_kanji(i, WEAK_MIN_ATTEMPTS)));
     let nights = Memo::new(move |_| {
         let set: HashSet<String> = ids.get().into_iter().collect();
-        h.attempts.with(|a| nights_of(a, GRADUATE_STREAK, Some(&set), 7))
+        h.attempts
+            .with(|a| nights_of(a, GRADUATE_STREAK, Some(&set), 7))
     });
-    let sections = Memo::new(move |_| q.list.with(|l| q.tests.with(|t| tried.with(|tr| h.review.with(|r| kanji_sections(l, t, tr, r))))));
+    let sections = Memo::new(move |_| {
+        q.list.with(|l| {
+            q.tests
+                .with(|t| tried.with(|tr| h.review.with(|r| kanji_sections(l, t, tr, r))))
+        })
+    });
 
     // 選んだ漢字だけで出題（仕様書 5.3）
     let start = move |list: Vec<String>| {
@@ -55,7 +70,11 @@ pub fn StatsScreen() -> impl IntoView {
             practice_plan().set(Some(PracticePlan {
                 kind: PlanKind::Weak,
                 question_ids: list,
-                retry: Retry { question_ids: retry, mode: Mode::Normal, range: None },
+                retry: Retry {
+                    question_ids: retry,
+                    mode: Mode::Normal,
+                    range: None,
+                },
             }));
             go(Route::Practice, false);
         }));

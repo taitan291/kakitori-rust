@@ -87,7 +87,11 @@ pub fn kanji_backup_json(sessions: &[Session], attempts: &[Attempt], exported_at
 }
 
 /// 英単語の記録を書き出すJSON。漢字の sessions・attempts は入れない
-pub fn vocab_backup_json(sessions: &[VocabSession], attempts: &[VocabAttempt], exported_at: &str) -> String {
+pub fn vocab_backup_json(
+    sessions: &[VocabSession],
+    attempts: &[VocabAttempt],
+    exported_at: &str,
+) -> String {
     serde_json::to_string_pretty(&VocabFile {
         format: BACKUP_FORMAT,
         schema_version: BACKUP_SCHEMA_VERSION,
@@ -105,7 +109,10 @@ pub fn backup_file_name(kind: BackupKind, date: &str) -> String {
 
 /// 読み込んだファイルに漢字・英単語の記録が入っているか
 pub fn backup_contents(d: &BackupData) -> (bool, bool) {
-    (d.kind != Some(BackupKind::Vocab), d.kind == Some(BackupKind::Vocab) || d.vocab.is_some())
+    (
+        d.kind != Some(BackupKind::Vocab),
+        d.kind == Some(BackupKind::Vocab) || d.vocab.is_some(),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -142,7 +149,10 @@ fn is_attempt(v: &Value) -> bool {
     non_empty_str(o.get("id")).is_some()
         && non_empty_str(o.get("questionId")).is_some()
         && non_empty_str(o.get("sessionId")).is_some()
-        && o.get("mode").and_then(Value::as_str).and_then(Mode::parse).is_some()
+        && o.get("mode")
+            .and_then(Value::as_str)
+            .and_then(Mode::parse)
+            .is_some()
         && o.get("correct").is_some_and(Value::is_boolean)
         && non_empty_str(o.get("answeredAt")).is_some_and(|s| parse_date_ms(s).is_some())
 }
@@ -151,7 +161,10 @@ fn is_session(v: &Value) -> bool {
     let Some(o) = v.as_object() else { return false };
     non_empty_str(o.get("id")).is_some()
         && non_empty_str(o.get("startedAt")).is_some()
-        && o.get("mode").and_then(Value::as_str).and_then(Mode::parse).is_some()
+        && o.get("mode")
+            .and_then(Value::as_str)
+            .and_then(Mode::parse)
+            .is_some()
         && o.get("count").is_some_and(Value::is_number)
 }
 
@@ -171,7 +184,9 @@ pub fn parse_backup(input: &str) -> Result<BackupData, ParseBackupError> {
 }
 
 pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> {
-    let Value::Object(obj) = value else { return Err(ParseBackupError::Format) };
+    let Value::Object(obj) = value else {
+        return Err(ParseBackupError::Format);
+    };
     if obj.get("format").and_then(Value::as_str) != Some(BACKUP_FORMAT) {
         return Err(ParseBackupError::Format);
     }
@@ -200,7 +215,9 @@ pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> 
             return Err(invalid("vocab"));
         }
     }
-    let (Some(Value::Array(sessions)), Some(Value::Array(attempts))) = (m.get("sessions"), m.get("attempts")) else {
+    let (Some(Value::Array(sessions)), Some(Value::Array(attempts))) =
+        (m.get("sessions"), m.get("attempts"))
+    else {
         return Err(ParseBackupError::Invalid(None));
     };
     if let Some(i) = attempts.iter().position(|a| !is_attempt(a)) {
@@ -213,7 +230,9 @@ pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> 
         None => None,
         Some(v) => {
             let o = v.as_object().ok_or_else(|| invalid("vocab"))?;
-            let (Some(Value::Array(vs)), Some(Value::Array(va))) = (o.get("sessions"), o.get("attempts")) else {
+            let (Some(Value::Array(vs)), Some(Value::Array(va))) =
+                (o.get("sessions"), o.get("attempts"))
+            else {
                 return Err(invalid("vocab"));
             };
             if let Some(i) = va.iter().position(|a| !is_vocab_attempt(a)) {
@@ -223,16 +242,32 @@ pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> 
                 return Err(invalid(&format!("vocab.sessions[{i}]")));
             }
             Some(VocabRecords {
-                sessions: vs.iter().filter_map(|s| serde_json::from_value(s.clone()).ok()).collect(),
-                attempts: va.iter().filter_map(|a| serde_json::from_value(a.clone()).ok()).collect(),
+                sessions: vs
+                    .iter()
+                    .filter_map(|s| serde_json::from_value(s.clone()).ok())
+                    .collect(),
+                attempts: va
+                    .iter()
+                    .filter_map(|a| serde_json::from_value(a.clone()).ok())
+                    .collect(),
             })
         }
     };
     Ok(BackupData {
         kind,
-        exported_at: m.get("exportedAt").and_then(Value::as_str).unwrap_or("").to_string(),
-        sessions: sessions.iter().filter_map(|s| serde_json::from_value(s.clone()).ok()).collect(),
-        attempts: attempts.iter().filter_map(|a| serde_json::from_value(a.clone()).ok()).collect(),
+        exported_at: m
+            .get("exportedAt")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        sessions: sessions
+            .iter()
+            .filter_map(|s| serde_json::from_value(s.clone()).ok())
+            .collect(),
+        attempts: attempts
+            .iter()
+            .filter_map(|a| serde_json::from_value(a.clone()).ok())
+            .collect(),
         vocab,
     })
 }
@@ -280,5 +315,10 @@ pub fn plan_merge<S: HasId + Clone, A: HasId + Clone>(
 ) -> MergePlan<S, A> {
     let (new_sessions, duplicated_sessions) = pick(cur_sessions, in_sessions);
     let (new_attempts, duplicated_attempts) = pick(cur_attempts, in_attempts);
-    MergePlan { new_sessions, new_attempts, duplicated_sessions, duplicated_attempts }
+    MergePlan {
+        new_sessions,
+        new_attempts,
+        duplicated_sessions,
+        duplicated_attempts,
+    }
 }

@@ -13,7 +13,10 @@ use crate::state::quiz::vocab_quiz;
 
 /// 品詞つきの訳。【名】などを小さな札にして出す
 #[component]
-pub fn Meaning(#[prop(into)] ja: String, #[prop(default = "")] class: &'static str) -> impl IntoView {
+pub fn Meaning(
+    #[prop(into)] ja: String,
+    #[prop(default = "")] class: &'static str,
+) -> impl IntoView {
     view! {
         <span class=class>
             {split_meaning(&ja)
@@ -59,7 +62,11 @@ pub fn Sentence(
 ) -> impl IntoView {
     let parts = sentence_parts(&word);
     let ja: Vec<char> = word.exja.chars().collect();
-    let hits = if mark_ja { context_hits(&word.ja, &word.exja) } else { vec![] };
+    let hits = if mark_ja {
+        context_hits(&word.ja, &word.exja)
+    } else {
+        vec![]
+    };
     let mut ja_parts: Vec<(String, bool)> = Vec::new();
     let mut pos = 0;
     for h in hits {
@@ -137,10 +144,21 @@ pub fn Sentence(
 /// テストの問題文（仕様書 13.4。参考の小テストと同じ書き方）。
 /// A: 英文の空欄＋語群、B: 英文の空欄＋和訳、C: 英文の太字の語。
 #[component]
-pub fn TestPrompt(word: Word, kind: TestKind, choices: Vec<Word>, method: InputMethod) -> impl IntoView {
-    let verb = if method == InputMethod::Type { "入力" } else { "記入" };
+pub fn TestPrompt(
+    word: Word,
+    kind: TestKind,
+    choices: Vec<Word>,
+    method: InputMethod,
+) -> impl IntoView {
+    let verb = if method == InputMethod::Type {
+        "入力"
+    } else {
+        "記入"
+    };
     let instruction = match kind {
-        TestKind::Tchoose => format!("空所にあてはまる単語を語群から1つ選び、必要なら適切な形にかえて{verb}しましょう"),
+        TestKind::Tchoose => format!(
+            "空所にあてはまる単語を語群から1つ選び、必要なら適切な形にかえて{verb}しましょう"
+        ),
         TestKind::Tfill => format!("日本語に合うように、空所に単語を{verb}しましょう"),
         TestKind::Tmean => format!("太字の単語を日本語にして{verb}しましょう"),
     };
@@ -180,9 +198,17 @@ pub fn TestPrompt(word: Word, kind: TestKind, choices: Vec<Word>, method: InputM
 /// C は例文の中で使われている意味を大きく出し、和訳のその場所も強調する（2026-12-08 ユーザー要望）。
 /// まとめて採点する画面と、1問ずつ採点する答え合わせで共通
 #[component]
-pub fn CorrectAnswer(word: Word, kind: TestKind, #[prop(optional)] choices: Vec<Word>) -> impl IntoView {
+pub fn CorrectAnswer(
+    word: Word,
+    kind: TestKind,
+    #[prop(optional)] choices: Vec<Word>,
+) -> impl IntoView {
     let answer = expected_answer(&word, kind);
-    let context = if kind == TestKind::Tmean { context_label(&word.ja, &word.exja, "，") } else { None };
+    let context = if kind == TestKind::Tmean {
+        context_label(&word.ja, &word.exja, "，")
+    } else {
+        None
+    };
     let body = match (kind, context) {
         (TestKind::Tmean, Some(ctx)) => view! {
             <p class="text-3xl font-bold" data-testid="correct-word">
@@ -253,7 +279,10 @@ pub fn OwnAnswer(index: usize, #[prop(into)] width: Signal<f64>) -> impl IntoVie
     let quiz = vocab_quiz();
     let kind = Memo::new(move |_| quiz.kind_at_tracked(index));
     let graded = Memo::new(move |_| quiz.grade_at(index));
-    let method = Memo::new(move |_| quiz.methods.with(|m| m.get(index).copied().unwrap_or(InputMethod::Ink)));
+    let method = Memo::new(move |_| {
+        quiz.methods
+            .with(|m| m.get(index).copied().unwrap_or(InputMethod::Ink))
+    });
     move || {
         if method.get() == InputMethod::Type {
             view! {

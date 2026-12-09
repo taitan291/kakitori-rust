@@ -38,7 +38,9 @@ fn to_value<T: Serialize>(v: &T) -> Value {
 }
 
 fn parse_all<T: DeserializeOwned>(list: Vec<Value>) -> Vec<T> {
-    list.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()
+    list.into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect()
 }
 
 /// 記録（解答と回）。漢字・英単語で同じ形の保存先
@@ -47,7 +49,9 @@ pub struct Records<S, A> {
     pub attempts: Vec<A>,
 }
 
-async fn load_records<S: DeserializeOwned, A: DeserializeOwned>(name: &'static str) -> Result<Records<S, A>> {
+async fn load_records<S: DeserializeOwned, A: DeserializeOwned>(
+    name: &'static str,
+) -> Result<Records<S, A>> {
     let d = db(name).await?;
     let attempts = parse_all(idb::get_all(&d, "attempts").await?);
     let sessions = parse_all(idb::get_all(&d, "sessions").await?);
@@ -55,7 +59,11 @@ async fn load_records<S: DeserializeOwned, A: DeserializeOwned>(name: &'static s
 }
 
 /// 採点の確定（設計計画書 4.2）。1つのトランザクションで記録を足し、手書きのデータを消す
-async fn commit<S: Serialize, A: Serialize>(name: &'static str, session: &S, attempts: &[A]) -> Result<()> {
+async fn commit<S: Serialize, A: Serialize>(
+    name: &'static str,
+    session: &S,
+    attempts: &[A],
+) -> Result<()> {
     let d = db(name).await?;
     let mut ops = vec![Write::Put("sessions", to_value(session))];
     ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_value(a))));
@@ -64,9 +72,16 @@ async fn commit<S: Serialize, A: Serialize>(name: &'static str, session: &S, att
 }
 
 /// 統合用の一括追加（重複は呼ぶ側で除いておく）
-async fn add_records<S: Serialize, A: Serialize>(name: &'static str, sessions: &[S], attempts: &[A]) -> Result<()> {
+async fn add_records<S: Serialize, A: Serialize>(
+    name: &'static str,
+    sessions: &[S],
+    attempts: &[A],
+) -> Result<()> {
     let d = db(name).await?;
-    let mut ops: Vec<Write> = sessions.iter().map(|s| Write::Put("sessions", to_value(s))).collect();
+    let mut ops: Vec<Write> = sessions
+        .iter()
+        .map(|s| Write::Put("sessions", to_value(s)))
+        .collect();
     ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_value(a))));
     idb::write(&d, &["attempts", "sessions"], ops).await
 }
@@ -77,7 +92,11 @@ async fn clear(name: &'static str) -> Result<()> {
     idb::write(
         &d,
         &["attempts", "sessions", "draft"],
-        vec![Write::Clear("attempts"), Write::Clear("sessions"), Write::Clear("draft")],
+        vec![
+            Write::Clear("attempts"),
+            Write::Clear("sessions"),
+            Write::Clear("draft"),
+        ],
     )
     .await
 }
@@ -120,7 +139,9 @@ pub async fn save_kanji_draft(d: &Draft) -> Result<()> {
 }
 
 pub async fn load_kanji_draft() -> Result<Option<Draft>> {
-    Ok(load_draft_value(KANJI_DB).await?.and_then(|v| sanitize_draft(&v)))
+    Ok(load_draft_value(KANJI_DB)
+        .await?
+        .and_then(|v| sanitize_draft(&v)))
 }
 
 pub async fn delete_kanji_draft() -> Result<()> {
@@ -139,7 +160,10 @@ pub async fn add_vocab_attempt(session: &VocabSession, attempt: &VocabAttempt) -
     idb::write(
         &d,
         &["attempts", "sessions"],
-        vec![Write::Put("sessions", to_value(session)), Write::Put("attempts", to_value(attempt))],
+        vec![
+            Write::Put("sessions", to_value(session)),
+            Write::Put("attempts", to_value(attempt)),
+        ],
     )
     .await
 }
@@ -147,7 +171,12 @@ pub async fn add_vocab_attempt(session: &VocabSession, attempt: &VocabAttempt) -
 /// 回の記録だけを保存する（始めたとき・終わったとき）
 pub async fn put_vocab_session(session: &VocabSession) -> Result<()> {
     let d = db(VOCAB_DB).await?;
-    idb::write(&d, &["sessions"], vec![Write::Put("sessions", to_value(session))]).await
+    idb::write(
+        &d,
+        &["sessions"],
+        vec![Write::Put("sessions", to_value(session))],
+    )
+    .await
 }
 
 pub async fn commit_vocab_session(session: &VocabSession, attempts: &[VocabAttempt]) -> Result<()> {
@@ -167,7 +196,9 @@ pub async fn save_vocab_draft(d: &VocabDraft) -> Result<()> {
 }
 
 pub async fn load_vocab_draft() -> Result<Option<VocabDraft>> {
-    Ok(load_draft_value(VOCAB_DB).await?.and_then(|v| sanitize_vocab_draft(&v)))
+    Ok(load_draft_value(VOCAB_DB)
+        .await?
+        .and_then(|v| sanitize_vocab_draft(&v)))
 }
 
 pub async fn delete_vocab_draft() -> Result<()> {
@@ -176,7 +207,9 @@ pub async fn delete_vocab_draft() -> Result<()> {
 
 /// navigator.storage.persist() の依頼（仕様書 7.2）。結果は使わない
 pub async fn request_persist() {
-    let Ok(s) = js_sys::Reflect::get(&crate::dom::window().navigator(), &"storage".into()) else { return };
+    let Ok(s) = js_sys::Reflect::get(&crate::dom::window().navigator(), &"storage".into()) else {
+        return;
+    };
     if s.is_undefined() {
         return;
     }

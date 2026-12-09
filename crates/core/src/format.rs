@@ -29,6 +29,9 @@ mod tests {
     #[test]
     fn rate() {
         assert_eq!(format_rate(0.755), "76%");
-        assert_eq!(format_remaining(&[2, 0, 1]), "あと3回\u{a0}2件 ／ あと2回\u{a0}0件 ／ あと1回\u{a0}1件");
+        assert_eq!(
+            format_remaining(&[2, 0, 1]),
+            "あと3回\u{a0}2件 ／ あと2回\u{a0}0件 ／ あと1回\u{a0}1件"
+        );
     }
 }

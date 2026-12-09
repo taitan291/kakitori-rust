@@ -1,7 +1,8 @@
 //! 漢字・英単語で共通の画面（トップ・設定・試し書き・JSONの読み込み・クリア）
 
 use kakitori_core::backup::{
-    BackupData, BackupKind, MergePlan, ParseBackupError, backup_contents, collect_backups, parse_backup, plan_merge,
+    BackupData, BackupKind, MergePlan, ParseBackupError, backup_contents, collect_backups,
+    parse_backup, plan_merge,
 };
 use kakitori_core::ink::{ERASER_WIDTH, Op, PenWidth, Tool, clear_all, redo_step, undo_step};
 use kakitori_core::types::{Attempt, Session};
@@ -59,7 +60,9 @@ enum PersistState {
 
 async fn persist_state() -> PersistState {
     let nav = crate::dom::window().navigator();
-    let Ok(s) = js_sys::Reflect::get(&nav, &"storage".into()) else { return PersistState::Unsupported };
+    let Ok(s) = js_sys::Reflect::get(&nav, &"storage".into()) else {
+        return PersistState::Unsupported;
+    };
     if s.is_undefined() || !js_sys::Reflect::has(&s, &"persist".into()).unwrap_or(false) {
         return PersistState::Unsupported;
     }
@@ -93,8 +96,16 @@ pub fn SettingsScreen() -> impl IntoView {
     let do_export = move |kind: BackupKind| {
         spawn(async move {
             let r = export_backup(&[kind]).await;
-            let label = if kind == BackupKind::Kanji { "漢字" } else { "英単語" };
-            message.set(if r == ExportResult::Cancelled { String::new() } else { format!("{label}の記録を書き出しました。") });
+            let label = if kind == BackupKind::Kanji {
+                "漢字"
+            } else {
+                "英単語"
+            };
+            message.set(if r == ExportResult::Cancelled {
+                String::new()
+            } else {
+                format!("{label}の記録を書き出しました。")
+            });
             last_kanji.set(last_export_at(BackupKind::Kanji));
             last_vocab.set(last_export_at(BackupKind::Vocab));
         });
@@ -252,7 +263,9 @@ fn parse_error_message(e: &ParseBackupError) -> &'static str {
     match e {
         ParseBackupError::NotJson => "JSONファイルとして読めませんでした。",
         ParseBackupError::Format => "このアプリのバックアップファイルではありません。",
-        ParseBackupError::Newer => "新しい版のアプリで書き出されたファイルです。アプリを更新してください（再読み込み）。",
+        ParseBackupError::Newer => {
+            "新しい版のアプリで書き出されたファイルです。アプリを更新してください（再読み込み）。"
+        }
         ParseBackupError::Invalid(_) => "ファイルの中身が壊れています。",
     }
 }
@@ -292,7 +305,12 @@ fn ImportDialog(
     };
 
     let on_file = move |e: web_sys::Event| {
-        let Some(input) = e.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()) else { return };
+        let Some(input) = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+        else {
+            return;
+        };
         let picked: Vec<web_sys::File> = input
             .files()
             .map(|fl| (0..fl.length()).filter_map(|i| fl.get(i)).collect())
@@ -309,15 +327,26 @@ fn ImportDialog(
             let mut parsed = Vec::new();
             let mut list = Vec::new();
             for f in &picked {
-                let text = JsFuture::from(f.text()).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+                let text = JsFuture::from(f.text())
+                    .await
+                    .ok()
+                    .and_then(|v| v.as_string())
+                    .unwrap_or_default();
                 match parse_backup(&text) {
                     Ok(d) => {
-                        list.push(PickedFile { name: f.name(), label: content_label(&d) });
+                        list.push(PickedFile {
+                            name: f.name(),
+                            label: content_label(&d),
+                        });
                         parsed.push(d);
                     }
                     Err(e) => {
                         let m = parse_error_message(&e);
-                        error.set(if many { format!("{}: {m}", f.name()) } else { m.to_string() });
+                        error.set(if many {
+                            format!("{}: {m}", f.name())
+                        } else {
+                            m.to_string()
+                        });
                         return;
                     }
                 }
@@ -328,22 +357,31 @@ fn ImportDialog(
             if has.iter().any(|c| c.0) {
                 let h = history();
                 plan.set(Some(h.sessions.with_untracked(|s| {
-                    h.attempts.with_untracked(|a| plan_merge(s, a, &all.kanji_sessions, &all.kanji_attempts))
+                    h.attempts.with_untracked(|a| {
+                        plan_merge(s, a, &all.kanji_sessions, &all.kanji_attempts)
+                    })
                 })));
             }
             if has.iter().any(|c| c.1) {
                 let vh = vocab_history();
                 let _ = vh.load().await;
                 vocab_plan.set(Some(vh.sessions.with_untracked(|s| {
-                    vh.attempts.with_untracked(|a| plan_merge(s, a, &all.vocab.sessions, &all.vocab.attempts))
+                    vh.attempts.with_untracked(|a| {
+                        plan_merge(s, a, &all.vocab.sessions, &all.vocab.attempts)
+                    })
                 })));
             }
         });
     };
 
     let add_count = move || {
-        plan.with(|p| p.as_ref().map_or(0, |p| p.new_attempts.len() + p.new_sessions.len()))
-            + vocab_plan.with(|p| p.as_ref().map_or(0, |p| p.new_attempts.len() + p.new_sessions.len()))
+        plan.with(|p| {
+            p.as_ref()
+                .map_or(0, |p| p.new_attempts.len() + p.new_sessions.len())
+        }) + vocab_plan.with(|p| {
+            p.as_ref()
+                .map_or(0, |p| p.new_attempts.len() + p.new_sessions.len())
+        })
     };
 
     let apply = move || {
@@ -615,7 +653,9 @@ pub fn TrialScreen() -> impl IntoView {
         redo.set(r);
     };
     let measure = move || {
-        let Ok(c) = crate::dom::document().create_element("canvas") else { return };
+        let Ok(c) = crate::dom::document().create_element("canvas") else {
+            return;
+        };
         let c: web_sys::HtmlCanvasElement = c.unchecked_into();
         let perf = crate::dom::window().performance();
         let t0 = perf.as_ref().map_or(0.0, |p| p.now());

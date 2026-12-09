@@ -85,21 +85,34 @@ impl Route {
             ("en", Some(second)) => format!("en/{second}"),
             _ => first.to_string(),
         };
-        NAMES.iter().find(|(_, n)| *n == name).map(|(r, _)| *r).unwrap_or(Route::Top)
+        NAMES
+            .iter()
+            .find(|(_, n)| *n == name)
+            .map(|(r, _)| *r)
+            .unwrap_or(Route::Top)
     }
 
     pub fn hash(self) -> String {
         match self {
             Route::Top => "#/".into(),
             Route::Home => "#/kanji".into(),
-            r => format!("#/{}", NAMES.iter().find(|(x, _)| *x == r).map(|(_, n)| *n).unwrap_or("")),
+            r => format!(
+                "#/{}",
+                NAMES
+                    .iter()
+                    .find(|(x, _)| *x == r)
+                    .map(|(_, n)| *n)
+                    .unwrap_or("")
+            ),
         }
     }
 }
 
-global!(fn route_signal() -> RwSignal<Route> {
-    RwSignal::new(Route::parse(&location_hash()))
-});
+global!(
+    fn route_signal() -> RwSignal<Route> {
+        RwSignal::new(Route::parse(&location_hash()))
+    }
+);
 
 /// 今の画面（追跡する）
 pub fn current() -> Route {
@@ -133,7 +146,9 @@ pub fn go(route: Route, replace: bool) {
 
 /// ハッシュが変わったら画面を合わせる（main で1回だけ呼ぶ）
 pub fn listen() {
-    let h = window_event_listener(leptos::ev::hashchange, move |_| set_route(Route::parse(&location_hash())));
+    let h = window_event_listener(leptos::ev::hashchange, move |_| {
+        set_route(Route::parse(&location_hash()))
+    });
     std::mem::forget(h);
 }
 

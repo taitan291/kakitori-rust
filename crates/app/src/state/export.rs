@@ -26,7 +26,10 @@ pub fn last_export_at(kind: BackupKind) -> Option<f64> {
 }
 
 fn set_last_export_at(kind: BackupKind, ms: f64) {
-    crate::dom::write_local(last_export_key(kind), Some(&kakitori_core::platform::utc_iso(ms)));
+    crate::dom::write_local(
+        last_export_key(kind),
+        Some(&kakitori_core::platform::utc_iso(ms)),
+    );
 }
 
 fn backup_file(kind: BackupKind, now: f64) -> Option<web_sys::File> {
@@ -34,14 +37,20 @@ fn backup_file(kind: BackupKind, now: f64) -> Option<web_sys::File> {
     let json = match kind {
         BackupKind::Kanji => {
             let h = history();
-            h.sessions.with_untracked(|s| h.attempts.with_untracked(|a| kanji_backup_json(s, a, &at)))
+            h.sessions
+                .with_untracked(|s| h.attempts.with_untracked(|a| kanji_backup_json(s, a, &at)))
         }
         BackupKind::Vocab => {
             let h = vocab_history();
-            h.sessions.with_untracked(|s| h.attempts.with_untracked(|a| vocab_backup_json(s, a, &at)))
+            h.sessions
+                .with_untracked(|s| h.attempts.with_untracked(|a| vocab_backup_json(s, a, &at)))
         }
     };
-    text_file(&json, &backup_file_name(kind, &local_date(now)), "application/json")
+    text_file(
+        &json,
+        &backup_file_name(kind, &local_date(now)),
+        "application/json",
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +78,8 @@ pub async fn export_backup(kinds: &[BackupKind]) -> ExportResult {
     }
     let data = web_sys::ShareData::new();
     data.set_files(&arr);
-    let can_share = js_sys::Reflect::has(&nav, &"canShare".into()).unwrap_or(false) && nav.can_share_with_data(&data);
+    let can_share = js_sys::Reflect::has(&nav, &"canShare".into()).unwrap_or(false)
+        && nav.can_share_with_data(&data);
     let ua = user_agent();
     let apple = ua.contains("iPad") || ua.contains("iPhone") || ua.contains("Macintosh");
     let touch = js_sys::Reflect::has(&document(), &"ontouchend".into()).unwrap_or(false);
@@ -82,7 +92,9 @@ pub async fn export_backup(kinds: &[BackupKind]) -> ExportResult {
                 return ExportResult::Shared;
             }
             Err(e) => {
-                if e.dyn_ref::<web_sys::DomException>().is_some_and(|d| d.name() == "AbortError") {
+                if e.dyn_ref::<web_sys::DomException>()
+                    .is_some_and(|d| d.name() == "AbortError")
+                {
                     return ExportResult::Cancelled;
                 }
                 // 共有に失敗したらダウンロードにする

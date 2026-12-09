@@ -68,13 +68,17 @@ impl Settings {
     /// 読めない・壊れているときは初期値に戻す
     pub fn parse(raw: Option<&str>) -> Settings {
         let d = Settings::default();
-        let Some(v) = raw.and_then(|s| serde_json::from_str::<Value>(s).ok()) else { return d };
+        let Some(v) = raw.and_then(|s| serde_json::from_str::<Value>(s).ok()) else {
+            return d;
+        };
         let Some(v) = v.as_object() else { return d };
         // 以前の設定（両方まとめた prioritize）は、両方の初期値として引き継ぐ
         let legacy = bool_of(v.get("prioritize"));
         let flag = |k: &str, fallback: bool| bool_of(v.get(k)).or(legacy).unwrap_or(fallback);
         Settings {
-            pen_width: str_of(v.get("penWidth")).and_then(PenWidth::parse).unwrap_or(d.pen_width),
+            pen_width: str_of(v.get("penWidth"))
+                .and_then(PenWidth::parse)
+                .unwrap_or(d.pen_width),
             pen_only: bool_of(v.get("penOnly")).unwrap_or(d.pen_only),
             prioritize_wrong: flag("prioritizeWrong", d.prioritize_wrong),
             prioritize_unanswered: flag("prioritizeUnanswered", d.prioritize_unanswered),
@@ -83,7 +87,9 @@ impl Settings {
                 .get("lastKnownRounds")
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(|r| int_of(Some(r))).collect()),
-            last_count: num_of(v.get("lastCount")).filter(|n| *n >= 0.0).map_or(d.last_count, |n| n.floor() as usize),
+            last_count: num_of(v.get("lastCount"))
+                .filter(|n| *n >= 0.0)
+                .map_or(d.last_count, |n| n.floor() as usize),
             grade_each: bool_of(v.get("gradeEach")).unwrap_or(d.grade_each),
         }
     }
@@ -128,10 +134,17 @@ pub struct VocabSettings {
 impl VocabSettings {
     pub fn parse(raw: Option<&str>) -> VocabSettings {
         let d = VocabSettings::default();
-        let Some(v) = raw.and_then(|s| serde_json::from_str::<Value>(s).ok()) else { return d };
+        let Some(v) = raw.and_then(|s| serde_json::from_str::<Value>(s).ok()) else {
+            return d;
+        };
         let Some(v) = v.as_object() else { return d };
         let r = v.get("range").and_then(Value::as_object);
-        let range = r.and_then(|r| Some(VocabRange { from: int_of(r.get("from"))?, to: int_of(r.get("to"))? }));
+        let range = r.and_then(|r| {
+            Some(VocabRange {
+                from: int_of(r.get("from"))?,
+                to: int_of(r.get("to"))?,
+            })
+        });
         let picks = if v.contains_key("picks") {
             parse_test_picks(v.get("picks"))
         } else {
@@ -142,15 +155,25 @@ impl VocabSettings {
                         .get("quizzes")
                         .and_then(Value::as_array)
                         .filter(|a| a.iter().all(Value::is_string))
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        });
                     Some(TestPicks(vec![(t.to_string(), quizzes)]))
                 }
             }
         };
         VocabSettings {
             range,
-            count: num_of(v.get("count")).filter(|n| *n >= 0.0).map_or(d.count, |n| n.floor() as usize),
-            target: if str_of(v.get("target")) == Some("review") { VocabTarget::Review } else { VocabTarget::All },
+            count: num_of(v.get("count"))
+                .filter(|n| *n >= 0.0)
+                .map_or(d.count, |n| n.floor() as usize),
+            target: if str_of(v.get("target")) == Some("review") {
+                VocabTarget::Review
+            } else {
+                VocabTarget::All
+            },
             write_input: if str_of(v.get("writeInput")) == Some("type") {
                 crate::draft::InputMethod::Type
             } else {
@@ -162,14 +185,31 @@ impl VocabSettings {
 
     pub fn to_json_string(&self) -> String {
         let mut m = serde_json::Map::new();
-        m.insert("range".into(), serde_json::to_value(self.range).unwrap_or(Value::Null));
+        m.insert(
+            "range".into(),
+            serde_json::to_value(self.range).unwrap_or(Value::Null),
+        );
         m.insert("count".into(), Value::from(self.count));
-        m.insert("target".into(), Value::from(if self.target == VocabTarget::Review { "review" } else { "all" }));
+        m.insert(
+            "target".into(),
+            Value::from(if self.target == VocabTarget::Review {
+                "review"
+            } else {
+                "all"
+            }),
+        );
         m.insert(
             "writeInput".into(),
-            Value::from(if self.write_input == crate::draft::InputMethod::Type { "type" } else { "ink" }),
+            Value::from(if self.write_input == crate::draft::InputMethod::Type {
+                "type"
+            } else {
+                "ink"
+            }),
         );
-        m.insert("picks".into(), self.picks.as_ref().map_or(Value::Null, TestPicks::to_json));
+        m.insert(
+            "picks".into(),
+            self.picks.as_ref().map_or(Value::Null, TestPicks::to_json),
+        );
         Value::Object(m).to_string()
     }
 }
@@ -181,7 +221,12 @@ pub fn parse_kanji_tests(raw: Option<&str>) -> Option<Vec<String>> {
     if raw == "none" {
         return Some(vec![]);
     }
-    let ids: Vec<String> = raw.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+    let ids: Vec<String> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
     if ids.is_empty() { None } else { Some(ids) }
 }
 

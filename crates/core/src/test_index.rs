@@ -72,7 +72,12 @@ pub fn parse_test_id(id: &str) -> Option<TestInfo> {
     if bad(first) || first == '.' || chars.any(bad) {
         return None;
     }
-    Some(TestInfo { id: id.to_string(), year: y.parse().ok()?, grade: g.parse().ok()?, term: term.to_string() })
+    Some(TestInfo {
+        id: id.to_string(),
+        year: y.parse().ok()?,
+        grade: g.parse().ok()?,
+        term: term.to_string(),
+    })
 }
 
 /// 定期テストの略号の読み方。ここにないものはそのまま表示する
@@ -96,7 +101,10 @@ pub fn test_label(t: &TestInfo) -> String {
 
 fn term_rank(term: &str) -> usize {
     let n = term_name(term);
-    TERM_ORDER.iter().position(|t| *t == n).unwrap_or(TERM_ORDER.len())
+    TERM_ORDER
+        .iter()
+        .position(|t| *t == n)
+        .unwrap_or(TERM_ORDER.len())
 }
 
 /// 新しいテストが先になるように並べる比較（年、学年、定期テストの順）
@@ -133,9 +141,13 @@ pub fn parse_word_list(spec: &str) -> Result<Vec<i64>, String> {
         if !ok {
             return Err(format!("番号の書き方が違います: \"{part}\""));
         }
-        let from: i64 = a.parse().map_err(|_| format!("番号の書き方が違います: \"{part}\""))?;
+        let from: i64 = a
+            .parse()
+            .map_err(|_| format!("番号の書き方が違います: \"{part}\""))?;
         let to: i64 = match b {
-            Some(b) => b.parse().map_err(|_| format!("番号の書き方が違います: \"{part}\""))?,
+            Some(b) => b
+                .parse()
+                .map_err(|_| format!("番号の書き方が違います: \"{part}\""))?,
             None => from,
         };
         if from < 1 || to < from {
@@ -154,18 +166,32 @@ fn info(v: &serde_json::Map<String, Value>) -> Option<TestInfo> {
 
 /// tests.json を読む。壊れている項目は除く（画面で使う。検査はビルドで済んでいる）
 pub fn parse_test_index(raw: &Value) -> TestIndex {
-    let Some(raw) = raw.as_object() else { return TestIndex::default() };
+    let Some(raw) = raw.as_object() else {
+        return TestIndex::default();
+    };
     let mut kanji = Vec::new();
     let mut coset = Vec::new();
-    for v in raw.get("kanji").and_then(Value::as_array).into_iter().flatten() {
+    for v in raw
+        .get("kanji")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let Some(v) = v.as_object() else { continue };
         if let (Some(t), Some(rounds)) = (info(v), int_list(v.get("rounds"))) {
             kanji.push(KanjiTest { info: t, rounds });
         }
     }
-    for v in raw.get("coset").and_then(Value::as_array).into_iter().flatten() {
+    for v in raw
+        .get("coset")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let Some(v) = v.as_object() else { continue };
-        let Some(qs) = v.get("quizzes").and_then(Value::as_array) else { continue };
+        let Some(qs) = v.get("quizzes").and_then(Value::as_array) else {
+            continue;
+        };
         let Some(t) = info(v) else { continue };
         let quizzes = qs
             .iter()
@@ -173,7 +199,9 @@ pub fn parse_test_index(raw: &Value) -> TestIndex {
                 let q = q.as_object()?;
                 let name = str_of(q.get("name"))?.to_string();
                 let words = int_list(q.get("words"))?;
-                let date = str_of(q.get("date")).filter(|d| is_date(d)).map(String::from);
+                let date = str_of(q.get("date"))
+                    .filter(|d| is_date(d))
+                    .map(String::from);
                 Some(CocetQuiz { name, date, words })
             })
             .collect();
@@ -210,13 +238,30 @@ pub fn is_date(v: &str) -> bool {
         return false;
     }
     let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m as usize - 1];
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ][m as usize - 1];
     d <= days
 }
 
 /// 小テストの名前（例: "第1回（12月8日）"）。回が数字でなければそのまま
 pub fn quiz_label(name: &str, date: Option<&str>) -> String {
-    let n = if is_ascii_digits(name) { format!("第{name}回") } else { name.to_string() };
+    let n = if is_ascii_digits(name) {
+        format!("第{name}回")
+    } else {
+        name.to_string()
+    };
     match date.filter(|d| !d.is_empty()) {
         None => n,
         Some(d) => {
@@ -240,7 +285,11 @@ pub fn format_word_list(words: &[i64]) -> String {
         while j + 1 < sorted.len() && sorted[j + 1] == sorted[j] + 1 {
             j += 1;
         }
-        parts.push(if i == j { sorted[i].to_string() } else { format!("{}〜{}", sorted[i], sorted[j]) });
+        parts.push(if i == j {
+            sorted[i].to_string()
+        } else {
+            format!("{}〜{}", sorted[i], sorted[j])
+        });
         i = j + 1;
     }
     parts.join(", ")
@@ -261,17 +310,28 @@ pub fn group_rounds_by_test(rounds: &[i64], tests: &[KanjiTest]) -> Vec<RoundGro
     sorted.sort_by(|a, b| compare_tests(&b.info, &a.info));
     let mut groups = Vec::new();
     for test in sorted {
-        let mut mine: Vec<i64> = test.rounds.iter().copied().filter(|r| left.contains(r)).collect();
+        let mut mine: Vec<i64> = test
+            .rounds
+            .iter()
+            .copied()
+            .filter(|r| left.contains(r))
+            .collect();
         mine.sort();
         for r in &mine {
             left.remove(r);
         }
         if !mine.is_empty() {
-            groups.push(RoundGroup { test: Some(test.clone()), rounds: mine });
+            groups.push(RoundGroup {
+                test: Some(test.clone()),
+                rounds: mine,
+            });
         }
     }
     if !left.is_empty() {
-        groups.push(RoundGroup { test: None, rounds: left.into_iter().collect() });
+        groups.push(RoundGroup {
+            test: None,
+            rounds: left.into_iter().collect(),
+        });
     }
     groups
 }
@@ -314,9 +374,14 @@ pub fn parse_test_picks(v: Option<&Value>) -> Option<TestPicks> {
     for (id, q) in crate::kanji::questions::js_key_order(o) {
         match q {
             Value::Null => out.push((id.clone(), None)),
-            Value::Array(a) if a.iter().all(Value::is_string) => {
-                out.push((id.clone(), Some(a.iter().filter_map(|x| x.as_str().map(String::from)).collect())))
-            }
+            Value::Array(a) if a.iter().all(Value::is_string) => out.push((
+                id.clone(),
+                Some(
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect(),
+                ),
+            )),
             _ => {}
         }
     }
@@ -327,7 +392,9 @@ pub fn parse_test_picks(v: Option<&Value>) -> Option<TestPicks> {
 pub fn picked_words(tests: &[CocetTest], picks: &TestPicks) -> Vec<i64> {
     let mut set = BTreeSet::new();
     for t in tests {
-        let Some(p) = picks.get(&t.info.id) else { continue };
+        let Some(p) = picks.get(&t.info.id) else {
+            continue;
+        };
         set.extend(cocet_test_words(t, p.as_deref()));
     }
     set.into_iter().collect()
@@ -339,7 +406,10 @@ pub fn picked_tests<'a>(tests: &'a [CocetTest], picks: &TestPicks) -> Vec<&'a Co
         .iter()
         .filter(|t| match picks.get(&t.info.id) {
             None => false,
-            Some(on) => t.quizzes.iter().any(|q| on.as_ref().is_none_or(|on| on.contains(&q.name))),
+            Some(on) => t
+                .quizzes
+                .iter()
+                .any(|q| on.as_ref().is_none_or(|on| on.contains(&q.name))),
         })
         .collect()
 }
@@ -352,16 +422,33 @@ pub fn toggle_quiz_pick(picks: &TestPicks, test: &CocetTest, name: &str) -> Test
         Some(None) => all.clone(),
         None => vec![],
     };
-    let next: Vec<String> =
-        all.iter().filter(|n| if n.as_str() == name { !cur.contains(n) } else { cur.contains(n) }).cloned().collect();
+    let next: Vec<String> = all
+        .iter()
+        .filter(|n| {
+            if n.as_str() == name {
+                !cur.contains(n)
+            } else {
+                cur.contains(n)
+            }
+        })
+        .cloned()
+        .collect();
     let full = next.len() == all.len();
     set_test_pick(picks, test, Some(if full { None } else { Some(next) }))
 }
 
 /// テストの選び方を変える（None（undefined）か空の配列はテストごと外す）
-pub fn set_test_pick(picks: &TestPicks, test: &CocetTest, quizzes: Option<Option<Vec<String>>>) -> TestPicks {
-    let mut rest: Vec<(String, Option<Vec<String>>)> =
-        picks.0.iter().filter(|(id, _)| *id != test.info.id).cloned().collect();
+pub fn set_test_pick(
+    picks: &TestPicks,
+    test: &CocetTest,
+    quizzes: Option<Option<Vec<String>>>,
+) -> TestPicks {
+    let mut rest: Vec<(String, Option<Vec<String>>)> = picks
+        .0
+        .iter()
+        .filter(|(id, _)| *id != test.info.id)
+        .cloned()
+        .collect();
     match quizzes {
         None => {}
         Some(Some(v)) if v.is_empty() => {}
@@ -376,15 +463,22 @@ pub fn picks_label(tests: &[CocetTest], picks: &TestPicks) -> String {
         .iter()
         .map(|t| {
             let on = picks.get(&t.info.id).cloned().flatten();
-            let names: Vec<&CocetQuiz> =
-                t.quizzes.iter().filter(|q| on.as_ref().is_none_or(|on| on.contains(&q.name))).collect();
+            let names: Vec<&CocetQuiz> = t
+                .quizzes
+                .iter()
+                .filter(|q| on.as_ref().is_none_or(|on| on.contains(&q.name)))
+                .collect();
             if names.len() == t.quizzes.len() {
                 test_label(&t.info)
             } else {
                 format!(
                     "{} {}",
                     test_label(&t.info),
-                    names.iter().map(|q| quiz_label(&q.name, q.date.as_deref())).collect::<Vec<_>>().join("・")
+                    names
+                        .iter()
+                        .map(|q| quiz_label(&q.name, q.date.as_deref()))
+                        .collect::<Vec<_>>()
+                        .join("・")
                 )
             }
         })

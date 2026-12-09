@@ -15,9 +15,17 @@ pub struct FuruParts {
 }
 
 pub fn split_furu(furu: &str, yomi: &str) -> FuruParts {
-    let i = if yomi.is_empty() { None } else { furu.find(yomi) };
+    let i = if yomi.is_empty() {
+        None
+    } else {
+        furu.find(yomi)
+    };
     match i {
-        None => FuruParts { before: furu.to_string(), bold: String::new(), after: String::new() },
+        None => FuruParts {
+            before: furu.to_string(),
+            bold: String::new(),
+            after: String::new(),
+        },
         Some(i) => FuruParts {
             before: furu[..i].to_string(),
             bold: yomi.to_string(),

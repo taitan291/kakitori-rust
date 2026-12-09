@@ -27,7 +27,11 @@ pub fn SetupScreen() -> impl IntoView {
     let chosen = RwSignal::new(None::<RangeSpec>);
     let range = Memo::new(move |_| {
         chosen.get().unwrap_or_else(|| {
-            q.list.with(|l| s.with_untracked(|s| restore_range(l, s.last_range.as_ref(), s.last_known_rounds.as_deref())))
+            q.list.with(|l| {
+                s.with_untracked(|s| {
+                    restore_range(l, s.last_range.as_ref(), s.last_known_rounds.as_deref())
+                })
+            })
         })
     });
     let wanted = RwSignal::new(s.with_untracked(|s| s.last_count));
@@ -47,7 +51,10 @@ pub fn SetupScreen() -> impl IntoView {
             return;
         }
         let snapshot = range.get_untracked();
-        let (pw, pu) = (prioritize_wrong.get_untracked(), prioritize_unanswered.get_untracked());
+        let (pw, pu) = (
+            prioritize_wrong.get_untracked(),
+            prioritize_unanswered.get_untracked(),
+        );
         let known = q.list.with_untracked(|l| list_rounds(l));
         let w = wanted.get_untracked();
         let snap2 = snapshot.clone();

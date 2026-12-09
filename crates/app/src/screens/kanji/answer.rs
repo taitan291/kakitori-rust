@@ -29,7 +29,10 @@ pub struct InkPad {
 
 impl InkPad {
     pub fn new() -> Self {
-        InkPad { tool: RwSignal::new(Tool::Pen), redo: RwSignal::new(HashMap::new()) }
+        InkPad {
+            tool: RwSignal::new(Tool::Pen),
+            redo: RwSignal::new(HashMap::new()),
+        }
     }
     pub fn redo_of(self, i: usize) -> Vec<Op> {
         self.redo.with(|r| r.get(&i).cloned().unwrap_or_default())
@@ -41,10 +44,22 @@ impl InkPad {
     }
     pub fn width(self) -> Signal<f64> {
         let tool = self.tool;
-        Signal::derive(move || if tool.get() == Tool::Pen { settings().with(|s| s.pen_width.value()) } else { ERASER_WIDTH })
+        Signal::derive(move || {
+            if tool.get() == Tool::Pen {
+                settings().with(|s| s.pen_width.value())
+            } else {
+                ERASER_WIDTH
+            }
+        })
     }
     pub fn toggle_tool(self) {
-        self.tool.update(|t| *t = if *t == Tool::Pen { Tool::Eraser } else { Tool::Pen });
+        self.tool.update(|t| {
+            *t = if *t == Tool::Pen {
+                Tool::Eraser
+            } else {
+                Tool::Pen
+            }
+        });
     }
 }
 
@@ -58,8 +73,14 @@ pub fn AnswerScreen() -> impl IntoView {
 
     let index = Memo::new(move |_| quiz.index());
     let total = Memo::new(move |_| quiz.len());
-    let question = Memo::new(move |_| quiz.question_id(index.get()).and_then(|id| questions().get(&id)));
-    let ops = Memo::new(move |_| quiz.inks.with(|v| v.get(index.get()).cloned().unwrap_or_default()));
+    let question = Memo::new(move |_| {
+        quiz.question_id(index.get())
+            .and_then(|id| questions().get(&id))
+    });
+    let ops = Memo::new(move |_| {
+        quiz.inks
+            .with(|v| v.get(index.get()).cloned().unwrap_or_default())
+    });
     let redo = Memo::new(move |_| pad.redo_of(index.get()));
     let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
         let i = index.get_untracked();
@@ -80,7 +101,8 @@ pub fn AnswerScreen() -> impl IntoView {
     // 1問ずつ採点する回: 答え合わせをした問題は、その場で採点の画面にする
     let each = Memo::new(move |_| quiz.each());
     // 「分からない」を押した問題は、すぐ正しい答えを見せる（まとめて採点の回も）
-    let show_answer = Memo::new(move |_| quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get()));
+    let show_answer =
+        Memo::new(move |_| quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get()));
 
     guard_route(quiz, Route::Answer);
 
@@ -149,7 +171,9 @@ pub fn AnswerScreen() -> impl IntoView {
     .aria_if_arrow("次の問題");
 
     let body = move || {
-        let Some(qn) = question.get() else { return ().into_any() };
+        let Some(qn) = question.get() else {
+            return ().into_any();
+        };
         if show_answer.get() {
             return view! {
                 <GradingFrame
@@ -379,8 +403,14 @@ pub fn GradingCard(question: Question, #[prop(into)] ops: Signal<Vec<Op>>) -> im
 pub fn GradingScreen() -> impl IntoView {
     let quiz = kanji_quiz();
     let index = Memo::new(move |_| quiz.index());
-    let question = Memo::new(move |_| quiz.question_id(index.get()).and_then(|id| questions().get(&id)));
-    let ops = Memo::new(move |_| quiz.inks.with(|v| v.get(index.get()).cloned().unwrap_or_default()));
+    let question = Memo::new(move |_| {
+        quiz.question_id(index.get())
+            .and_then(|id| questions().get(&id))
+    });
+    let ops = Memo::new(move |_| {
+        quiz.inks
+            .with(|v| v.get(index.get()).cloned().unwrap_or_default())
+    });
     guard_route(quiz, Route::Grading);
     move || {
         question.with(Option::is_some).then(|| {

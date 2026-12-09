@@ -116,7 +116,11 @@ fn get_stroke_points(input: &[[f64; 3]], o: &Options) -> Vec<StrokePoint> {
     let mut prev = out[0];
     let max = pts.len() - 1;
     for (i, p) in pts.iter().enumerate().skip(1) {
-        let point = if o.last && i == max { [p[0], p[1]] } else { lrp(prev.point, [p[0], p[1]], t) };
+        let point = if o.last && i == max {
+            [p[0], p[1]]
+        } else {
+            lrp(prev.point, [p[0], p[1]], t)
+        };
         if is_equal(prev.point, point) {
             continue;
         }
@@ -151,15 +155,18 @@ fn get_stroke_outline_points(points: &[StrokePoint], o: &Options) -> Vec<V> {
     let min_distance = (size * o.smoothing).powi(2);
     let mut left: Vec<V> = vec![];
     let mut right: Vec<V> = vec![];
-    let mut prev_pressure = points.iter().take(10).fold(points[0].pressure, |acc, curr| {
-        let mut pressure = curr.pressure;
-        if o.simulate_pressure {
-            let sp = (curr.distance / size).min(1.0);
-            let rp = (1.0 - sp).min(1.0);
-            pressure = (acc + (rp - acc) * (sp * RATE_OF_PRESSURE_CHANGE)).min(1.0);
-        }
-        (acc + pressure) / 2.0
-    });
+    let mut prev_pressure = points
+        .iter()
+        .take(10)
+        .fold(points[0].pressure, |acc, curr| {
+            let mut pressure = curr.pressure;
+            if o.simulate_pressure {
+                let sp = (curr.distance / size).min(1.0);
+                let rp = (1.0 - sp).min(1.0);
+                pressure = (acc + (rp - acc) * (sp * RATE_OF_PRESSURE_CHANGE)).min(1.0);
+            }
+            (acc + pressure) / 2.0
+        });
     let mut radius = stroke_radius(size, thinning, points[points.len() - 1].pressure);
     let mut first_radius: Option<f64> = None;
     let mut prev_vector = points[0].vector;
@@ -171,7 +178,13 @@ fn get_stroke_outline_points(points: &[StrokePoint], o: &Options) -> Vec<V> {
 
     for i in 0..points.len() {
         let mut pressure = points[i].pressure;
-        let StrokePoint { point, vector, distance, running_length, .. } = points[i];
+        let StrokePoint {
+            point,
+            vector,
+            distance,
+            running_length,
+            ..
+        } = points[i];
         if i < points.len() - 1 && total_length - running_length < 3.0 {
             continue;
         }
@@ -179,7 +192,8 @@ fn get_stroke_outline_points(points: &[StrokePoint], o: &Options) -> Vec<V> {
             if o.simulate_pressure {
                 let sp = (distance / size).min(1.0);
                 let rp = (1.0 - sp).min(1.0);
-                pressure = (prev_pressure + (rp - prev_pressure) * (sp * RATE_OF_PRESSURE_CHANGE)).min(1.0);
+                pressure = (prev_pressure + (rp - prev_pressure) * (sp * RATE_OF_PRESSURE_CHANGE))
+                    .min(1.0);
             }
             radius = stroke_radius(size, thinning, pressure);
         } else {
@@ -191,8 +205,16 @@ fn get_stroke_outline_points(points: &[StrokePoint], o: &Options) -> Vec<V> {
         // taper なし
         radius = f64::max(0.01, radius * 1.0);
 
-        let next_vector = if i < points.len() - 1 { points[i + 1].vector } else { points[i].vector };
-        let next_dpr = if i < points.len() - 1 { dpr(vector, next_vector) } else { 1.0 };
+        let next_vector = if i < points.len() - 1 {
+            points[i + 1].vector
+        } else {
+            points[i].vector
+        };
+        let next_dpr = if i < points.len() - 1 {
+            dpr(vector, next_vector)
+        } else {
+            1.0
+        };
         let prev_dpr = dpr(vector, prev_vector);
         let is_point_sharp_corner = prev_dpr < 0.0 && !is_prev_point_sharp_corner;
         let is_next_point_sharp_corner = next_dpr < 0.0;
@@ -240,14 +262,21 @@ fn get_stroke_outline_points(points: &[StrokePoint], o: &Options) -> Vec<V> {
     }
 
     let first_point = points[0].point;
-    let last_point =
-        if points.len() > 1 { points[points.len() - 1].point } else { add(points[0].point, [1.0, 1.0]) };
+    let last_point = if points.len() > 1 {
+        points[points.len() - 1].point
+    } else {
+        add(points[0].point, [1.0, 1.0])
+    };
     let mut start_cap: Vec<V> = vec![];
     let mut end_cap: Vec<V> = vec![];
 
     if points.len() == 1 {
         // taper なしなので、いつも点を描く
-        let start = prj(first_point, uni(per(sub(first_point, last_point))), -(first_radius.filter(|r| *r != 0.0).unwrap_or(radius)));
+        let start = prj(
+            first_point,
+            uni(per(sub(first_point, last_point))),
+            -(first_radius.filter(|r| *r != 0.0).unwrap_or(radius)),
+        );
         let mut dot = vec![];
         let step = 1.0 / 13.0;
         let mut t = step;

@@ -34,7 +34,10 @@ impl Drop for ResizeWatch {
     }
 }
 
-pub fn watch_size(el: &web_sys::Element, mut f: impl FnMut(f64, f64) + 'static) -> Option<ResizeWatch> {
+pub fn watch_size(
+    el: &web_sys::Element,
+    mut f: impl FnMut(f64, f64) + 'static,
+) -> Option<ResizeWatch> {
     let cb = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
         if let Some(e) = entries.get(0).dyn_ref::<web_sys::ResizeObserverEntry>() {
             let r = e.content_rect();
@@ -75,7 +78,9 @@ pub fn HandwritingCanvas(
     {
         let ctx = ctx.clone();
         Effect::new(move |_| {
-            let (Some(div), Some(cv)) = (container.get(), canvas.get()) else { return };
+            let (Some(div), Some(cv)) = (container.get(), canvas.get()) else {
+                return;
+            };
             if guards.with_value(|g| g.is_some()) {
                 return;
             }
@@ -200,7 +205,9 @@ pub fn SheetInk(
     let ctx: Ctx = Rc::new(RefCell::new(None));
     let live = Rc::new(LiveStroke::default());
     let timer = StoredValue::new(None::<i32>);
-    let guards = StoredValue::new_local(None::<(super::input::InputGuard, Closure<dyn FnMut(web_sys::Event)>)>);
+    let guards = StoredValue::new_local(
+        None::<(super::input::InputGuard, Closure<dyn FnMut(web_sys::Event)>)>,
+    );
 
     let setup: Rc<dyn Fn()> = {
         let ctx = ctx.clone();
@@ -208,7 +215,9 @@ pub fn SheetInk(
             if let Some(t) = timer.try_update_value(Option::take).flatten() {
                 clear_timeout(t);
             }
-            let Some(cv) = canvas.get_untracked() else { return };
+            let Some(cv) = canvas.get_untracked() else {
+                return;
+            };
             let s = size.get_untracked();
             if s <= 0.0 {
                 return;
@@ -236,8 +245,18 @@ pub fn SheetInk(
                     s2();
                 }
             });
-            let _ = cv.add_event_listener_with_callback_and_bool("pointerdown", flush.as_ref().unchecked_ref(), true);
-            let (c2, c3, l1, l2, l3) = (ctx.clone(), ctx.clone(), live.clone(), live.clone(), live.clone());
+            let _ = cv.add_event_listener_with_callback_and_bool(
+                "pointerdown",
+                flush.as_ref().unchecked_ref(),
+                true,
+            );
+            let (c2, c3, l1, l2, l3) = (
+                ctx.clone(),
+                ctx.clone(),
+                live.clone(),
+                live.clone(),
+                live.clone(),
+            );
             let input = attach_input(
                 &cv,
                 InputOptions {
@@ -274,8 +293,15 @@ pub fn SheetInk(
             if let Some(t) = timer.try_update_value(Option::take).flatten() {
                 clear_timeout(t);
             }
-            if let (Some(cv), Some((_, flush))) = (canvas.get_untracked(), guards.try_update_value(|g| g.take()).flatten()) {
-                let _ = cv.remove_event_listener_with_callback_and_bool("pointerdown", flush.as_ref().unchecked_ref(), true);
+            if let (Some(cv), Some((_, flush))) = (
+                canvas.get_untracked(),
+                guards.try_update_value(|g| g.take()).flatten(),
+            ) {
+                let _ = cv.remove_event_listener_with_callback_and_bool(
+                    "pointerdown",
+                    flush.as_ref().unchecked_ref(),
+                    true,
+                );
             }
         });
     }

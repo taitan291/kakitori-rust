@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 use super::meaning::grade_meaning;
 use super::modes::{ChoiceDir, TestKind, TestMode};
-use super::words::{Word, blank_info, make_choices, normalize_answer, normalize_typed, part_of_speech};
+use super::words::{
+    Word, blank_info, make_choices, normalize_answer, normalize_typed, part_of_speech,
+};
 use crate::random::{Rng, shuffle};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,7 +69,11 @@ fn distractors(
     if out.len() < count {
         let center = answers.first().map_or(0, |w| w.n);
         let in_range: HashSet<i64> = range_words.iter().map(|x| x.n).collect();
-        let mut rest: Vec<Word> = all_words.iter().filter(|c| !in_range.contains(&c.n)).cloned().collect();
+        let mut rest: Vec<Word> = all_words
+            .iter()
+            .filter(|c| !in_range.contains(&c.n))
+            .cloned()
+            .collect();
         rest.sort_by_key(|x| (x.n - center).abs());
         take(&rest, &mut out);
     }
@@ -91,10 +97,17 @@ pub fn build_paper(
                 .iter()
                 .map(|w| {
                     if kind == TestKind::Tchoose {
-                        make_choices(w, ChoiceDir::Je, range_words, all_words, rng, SINGLE_CHOICES)
-                            .iter()
-                            .map(|c| c.n)
-                            .collect()
+                        make_choices(
+                            w,
+                            ChoiceDir::Je,
+                            range_words,
+                            all_words,
+                            rng,
+                            SINGLE_CHOICES,
+                        )
+                        .iter()
+                        .map(|c| c.n)
+                        .collect()
                     } else {
                         vec![]
                     }
@@ -130,7 +143,9 @@ pub fn build_paper(
             .chain(std::iter::repeat_n(TestKind::Tfill, b.len()))
             .chain(std::iter::repeat_n(TestKind::Tmean, c.len()))
             .collect(),
-        choices: std::iter::repeat_n(bx, a.len()).chain(std::iter::repeat_n(vec![], b.len() + c.len())).collect(),
+        choices: std::iter::repeat_n(bx, a.len())
+            .chain(std::iter::repeat_n(vec![], b.len() + c.len()))
+            .collect(),
     }
 }
 
@@ -139,7 +154,9 @@ pub fn expected_answer(w: &Word, kind: TestKind) -> String {
     if kind == TestKind::Tmean {
         return w.ja.clone();
     }
-    blank_info(w).map(|b| b.answer).unwrap_or_else(|| w.en.clone())
+    blank_info(w)
+        .map(|b| b.answer)
+        .unwrap_or_else(|| w.en.clone())
 }
 
 /// キーボードで答えた問題の自動の○×

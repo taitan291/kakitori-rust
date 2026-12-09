@@ -13,12 +13,17 @@ use crate::state::router::{self, Route};
 /// 日時を ja-JP の toLocaleString と同じ形にする（例: 2026/12/9 4:03:05）
 pub fn fmt_locale(ms: f64) -> String {
     let p = local_parts(ms);
-    format!("{}/{}/{} {}:{:02}:{:02}", p.year, p.month, p.day, p.hour, p.minute, p.second)
+    format!(
+        "{}/{}/{} {}:{:02}:{:02}",
+        p.year, p.month, p.day, p.hour, p.minute, p.second
+    )
 }
 
 /// メディアクエリに合っているか（変わったら追う）
 pub fn use_media(query: &'static str) -> Signal<bool> {
-    let Ok(Some(mql)) = crate::dom::window().match_media(query) else { return Signal::stored(false) };
+    let Ok(Some(mql)) = crate::dom::window().match_media(query) else {
+        return Signal::stored(false);
+    };
     let sig = RwSignal::new(mql.matches());
     let m2 = mql.clone();
     let f = Closure::<dyn FnMut()>::new(move || sig.set(m2.matches()));
@@ -71,7 +76,11 @@ pub fn leave(here: Route, to: Route) {
 
 /// オン・オフのスイッチ
 #[component]
-pub fn Toggle(#[prop(into)] on: Signal<bool>, label: &'static str, #[prop(into)] on_flip: Callback<()>) -> impl IntoView {
+pub fn Toggle(
+    #[prop(into)] on: Signal<bool>,
+    label: &'static str,
+    #[prop(into)] on_flip: Callback<()>,
+) -> impl IntoView {
     view! {
         <button
             type="button"

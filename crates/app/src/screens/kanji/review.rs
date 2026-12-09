@@ -26,13 +26,34 @@ pub fn ReviewScreen() -> impl IntoView {
     let wanted = RwSignal::new(settings().with_untracked(|s| s.last_count));
     let all_count = Memo::new(move |_| h.review.with(|r| r.len()));
     // 復習リストにある問題（範囲の選択肢はこの中の回だけ）
-    let review_questions = Memo::new(move |_| h.review.with(|r| q.list.with(|l| l.iter().filter(|x| r.contains(&x.id)).cloned().collect::<Vec<_>>())));
+    let review_questions = Memo::new(move |_| {
+        h.review.with(|r| {
+            q.list.with(|l| {
+                l.iter()
+                    .filter(|x| r.contains(&x.id))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
     // 範囲。None は「すべての回」
     let chosen = RwSignal::new(None::<RangeSpec>);
-    let range = Memo::new(move |_| chosen.get().unwrap_or_else(|| review_questions.with(|l| all_rounds_range(l))));
+    let range = Memo::new(move |_| {
+        chosen
+            .get()
+            .unwrap_or_else(|| review_questions.with(|l| all_rounds_range(l)))
+    });
     let entries = Memo::new(move |_| {
-        let in_range: HashSet<String> = review_questions.with(|l| range.with(|r| resolve_range(l, r))).into_iter().collect();
-        h.review.with(|r| r.entries().filter(|e| in_range.contains(&e.question_id)).cloned().collect::<Vec<ReviewEntry>>())
+        let in_range: HashSet<String> = review_questions
+            .with(|l| range.with(|r| resolve_range(l, r)))
+            .into_iter()
+            .collect();
+        h.review.with(|r| {
+            r.entries()
+                .filter(|e| in_range.contains(&e.question_id))
+                .cloned()
+                .collect::<Vec<ReviewEntry>>()
+        })
     });
     let count = Memo::new(move |_| resolve_count(wanted.get(), entries.with(Vec::len)));
     let breakdown = Memo::new(move |_| q.scope.with(|s| h.breakdown_in(s.as_ref())));
@@ -56,12 +77,21 @@ pub fn ReviewScreen() -> impl IntoView {
         let picked: HashSet<String> = ids.iter().cloned().collect();
         let snapshot = range.get_untracked();
         // 練習は問題の並び順、復習はばらばらの順で出す
-        let ordered: Vec<String> = q.list.with_untracked(|l| l.iter().filter(|x| picked.contains(&x.id)).map(|x| x.id.clone()).collect());
+        let ordered: Vec<String> = q.list.with_untracked(|l| {
+            l.iter()
+                .filter(|x| picked.contains(&x.id))
+                .map(|x| x.id.clone())
+                .collect()
+        });
         launcher().before_new_quiz(Box::new(move || {
             practice_plan().set(Some(PracticePlan {
                 kind: PlanKind::Review,
                 question_ids: ordered,
-                retry: Retry { question_ids: ids, mode: Mode::Review, range: Some(snapshot) },
+                retry: Retry {
+                    question_ids: ids,
+                    mode: Mode::Review,
+                    range: Some(snapshot),
+                },
             }));
             go(Route::Practice, false);
         }));

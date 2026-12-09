@@ -72,8 +72,14 @@ pub fn parse_unicode_range(value: &str) -> Result<Vec<(u32, u32)>, Fail> {
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .map(|part| {
-            let body = part.strip_prefix("U+").or_else(|| part.strip_prefix("u+")).ok_or_else(|| format!("unicode-range を読めません: {part}"))?;
-            let hex = |s: &str| u32::from_str_radix(s, 16).map_err(|_| format!("unicode-range を読めません: {part}"));
+            let body = part
+                .strip_prefix("U+")
+                .or_else(|| part.strip_prefix("u+"))
+                .ok_or_else(|| format!("unicode-range を読めません: {part}"))?;
+            let hex = |s: &str| {
+                u32::from_str_radix(s, 16)
+                    .map_err(|_| format!("unicode-range を読めません: {part}"))
+            };
             if body.contains('?') {
                 return Ok((hex(&body.replace('?', "0"))?, hex(&body.replace('?', "f"))?));
             }
@@ -101,7 +107,11 @@ pub fn format_unicode_range(codes: &BTreeSet<u32>) -> String {
             i += 1;
         }
         i += 1;
-        parts.push(if start == end { format!("U+{start:x}") } else { format!("U+{start:x}-{end:x}") });
+        parts.push(if start == end {
+            format!("U+{start:x}")
+        } else {
+            format!("U+{start:x}-{end:x}")
+        });
     }
     parts.join(",")
 }
@@ -124,9 +134,15 @@ fn read_faces(css: &str) -> Result<Vec<Face>, Fail> {
     while let Some(i) = rest.find("@font-face") {
         let j = rest[i..].find('}').ok_or("@font-face が閉じていません")? + i + 1;
         let block = &rest[i..j];
-        let file = between(block, "url(./files/", ")").ok_or_else(|| format!("@font-face を読めません: {block}"))?;
-        let range = between(block, "unicode-range:", ";").ok_or_else(|| format!("@font-face を読めません: {block}"))?;
-        faces.push(Face { block: block.to_string(), file: file.to_string(), ranges: parse_unicode_range(range.trim())? });
+        let file = between(block, "url(./files/", ")")
+            .ok_or_else(|| format!("@font-face を読めません: {block}"))?;
+        let range = between(block, "unicode-range:", ";")
+            .ok_or_else(|| format!("@font-face を読めません: {block}"))?;
+        faces.push(Face {
+            block: block.to_string(),
+            file: file.to_string(),
+            ranges: parse_unicode_range(range.trim())?,
+        });
         rest = &rest[j..];
     }
     Ok(faces)
@@ -137,7 +153,12 @@ fn cache_root() -> PathBuf {
 }
 
 /// npm のパッケージを取ってきて、want が名前を返したファイルだけ dir に置く（一度取ったら target/ にとっておく）
-fn npm_package(name: &str, version: &str, check: &str, want: impl Fn(&str) -> Option<String>) -> Result<PathBuf, Fail> {
+fn npm_package(
+    name: &str,
+    version: &str,
+    check: &str,
+    want: impl Fn(&str) -> Option<String>,
+) -> Result<PathBuf, Fail> {
     let short = name.rsplit('/').next().unwrap_or(name);
     let dir = cache_root().join(format!("{short}-{version}"));
     if dir.join(check).exists() {
@@ -147,7 +168,11 @@ fn npm_package(name: &str, version: &str, check: &str, want: impl Fn(&str) -> Op
     println!("fonts: {url} を取ってきます");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
-        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .into();
     let mut body = Vec::new();
@@ -167,7 +192,9 @@ fn npm_package(name: &str, version: &str, check: &str, want: impl Fn(&str) -> Op
     for entry in archive.entries()? {
         let mut entry = entry?;
         let path = entry.path()?.to_string_lossy().to_string();
-        let Some(rel) = path.strip_prefix("package/").and_then(&want) else { continue };
+        let Some(rel) = path.strip_prefix("package/").and_then(&want) else {
+            continue;
+        };
         let out = tmp.join(rel);
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent)?;
@@ -187,7 +214,9 @@ fn npm_package(name: &str, version: &str, check: &str, want: impl Fn(&str) -> Op
 /// 元のフォント（index.css と files/*-wght-normal.woff2）
 fn package_dir() -> Result<PathBuf, Fail> {
     npm_package(PKG, PKG_VERSION, "index.css", |p| {
-        let keep = p == "index.css" || p.strip_prefix("files/").is_some_and(|f| f.ends_with("-wght-normal.woff2") && !f.contains('/'));
+        let keep = p == "index.css"
+            || p.strip_prefix("files/")
+                .is_some_and(|f| f.ends_with("-wght-normal.woff2") && !f.contains('/'));
         keep.then(|| p.to_string())
     })
 }
@@ -203,7 +232,10 @@ fn harfbuzz_wasm() -> Result<Vec<u8>, Fail> {
 /// 使う文字だけにした woff2 と CSS を作り、そのフォルダーを返す（同じ文字ならとっておいたものを使う）
 fn build_subset(chars: &BTreeSet<u32>) -> Result<PathBuf, Fail> {
     let key = {
-        let mut h = fnv1a(format!("{SUBSET_VERSION}\n{PKG_VERSION}\n").as_bytes(), FNV_OFFSET);
+        let mut h = fnv1a(
+            format!("{SUBSET_VERSION}\n{PKG_VERSION}\n").as_bytes(),
+            FNV_OFFSET,
+        );
         h = fnv1a(format_unicode_range(chars).as_bytes(), h);
         format!("{h:016x}")
     };
@@ -228,7 +260,10 @@ fn build_subset(chars: &BTreeSet<u32>) -> Result<PathBuf, Fail> {
     // 範囲が重なるときは、あとに書いた @font-face が先に使われる（CSS Fonts）ので、後ろから割り当てる
     let mut owner: BTreeMap<usize, BTreeSet<u32>> = BTreeMap::new();
     for &code in chars {
-        if let Some(i) = faces.iter().rposition(|f| f.ranges.iter().any(|&(a, b)| code >= a && code <= b)) {
+        if let Some(i) = faces
+            .iter()
+            .rposition(|f| f.ranges.iter().any(|&(a, b)| code >= a && code <= b))
+        {
             owner.entry(i).or_default().insert(code);
         }
     }
@@ -247,7 +282,9 @@ fn build_subset(chars: &BTreeSet<u32>) -> Result<PathBuf, Fail> {
         after += woff2.len();
         fs::write(tmp.join(&face.file), &woff2)?;
         let range_start = face.block.find("unicode-range:").unwrap_or(0);
-        let range_end = face.block[range_start..].find(';').map_or(face.block.len(), |j| range_start + j + 1);
+        let range_end = face.block[range_start..]
+            .find(';')
+            .map_or(face.block.len(), |j| range_start + j + 1);
         let block = format!(
             "{}unicode-range: {};{}",
             &face.block[..range_start].replace("url(./files/", "url(./"),
@@ -281,7 +318,11 @@ pub fn write(dist: &Path) -> Result<(), Fail> {
     let fonts_dir = dist.join("fonts");
     fs::create_dir_all(&fonts_dir)?;
     let mut css = fs::read_to_string(subset.join("noto-sans-jp.css"))?;
-    let mut files: Vec<_> = fs::read_dir(&subset)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "woff2")).collect();
+    let mut files: Vec<_> = fs::read_dir(&subset)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "woff2"))
+        .collect();
     files.sort();
     for p in files {
         let bytes = fs::read(&p)?;
@@ -291,7 +332,10 @@ pub fn write(dist: &Path) -> Result<(), Fail> {
         let file = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
         css = css.replace(&format!("url(./{file})"), &format!("url(/fonts/{name})"));
     }
-    let css_name = format!("noto-sans-jp-{:08x}.css", fnv1a(css.as_bytes(), FNV_OFFSET) as u32);
+    let css_name = format!(
+        "noto-sans-jp-{:08x}.css",
+        fnv1a(css.as_bytes(), FNV_OFFSET) as u32
+    );
     fs::write(dist.join(&css_name), &css)?;
     let index = dist.join("index.html");
     let html = fs::read_to_string(&index)?;
@@ -311,7 +355,10 @@ mod tests {
 
     #[test]
     fn unicode_ranges() {
-        assert_eq!(parse_unicode_range("U+3042-3044, U+4e00,U+4??").unwrap(), vec![(0x3042, 0x3044), (0x4e00, 0x4e00), (0x400, 0x4ff)]);
+        assert_eq!(
+            parse_unicode_range("U+3042-3044, U+4e00,U+4??").unwrap(),
+            vec![(0x3042, 0x3044), (0x4e00, 0x4e00), (0x400, 0x4ff)]
+        );
         let set: BTreeSet<u32> = [0x41, 0x42, 0x43, 0x45, 0x4e00].into_iter().collect();
         assert_eq!(format_unicode_range(&set), "U+41-43,U+45,U+4e00");
     }

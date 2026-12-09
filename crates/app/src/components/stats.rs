@@ -5,7 +5,8 @@ use kakitori_core::format::format_rate;
 use kakitori_core::kanji::stats::KanjiItem;
 use kakitori_core::platform::now_ms;
 use kakitori_core::progress::{
-    GroupRow, GroupSection, ItemSortKey, ItemStatus, Night, Progress, ProgressIds, StatItem, night_label, sort_items,
+    GroupRow, GroupSection, ItemSortKey, ItemStatus, Night, Progress, ProgressIds, StatItem,
+    night_label, sort_items,
 };
 use kakitori_core::tally::Tally;
 use kakitori_core::vocab::stats::VocabItem;
@@ -60,7 +61,11 @@ pub fn StatusDot(status: ItemStatus, #[prop(optional)] count: Option<usize>) -> 
 #[component]
 pub fn ProgressBar(progress: Progress, #[prop(optional)] thin: bool) -> impl IntoView {
     let pct = move |n: usize| {
-        if progress.total > 0 { format!("{}%", n as f64 / progress.total as f64 * 100.0) } else { "0%".into() }
+        if progress.total > 0 {
+            format!("{}%", n as f64 / progress.total as f64 * 100.0)
+        } else {
+            "0%".into()
+        }
     };
     view! {
         <div
@@ -97,7 +102,11 @@ pub fn HistoryMarks(history: Vec<bool>, #[prop(default = 8)] max: usize) -> impl
 
 /// 統計の1行（字・単語、○×の履歴、正答率）。スマホでも横にはみ出さない
 #[component]
-pub fn ItemRow<T: HasStat>(item: T, label: fn(&T) -> AnyView, #[prop(optional)] show_status: bool) -> impl IntoView {
+pub fn ItemRow<T: HasStat>(
+    item: T,
+    label: fn(&T) -> AnyView,
+    #[prop(optional)] show_status: bool,
+) -> impl IntoView {
     let s = item.stat().clone();
     view! {
         <span class="min-w-0 flex-1">{label(&item)}</span>
@@ -196,7 +205,11 @@ pub fn NightChart(#[prop(into)] nights: Signal<Vec<Night>>, unit: &'static str) 
         let body = if let Some(last) = nights.last().cloned() {
             let gained = format!(
                 "{} {}{}{unit} 覚えた",
-                if nights.len() > 1 { "前の夜より" } else { "この夜で" },
+                if nights.len() > 1 {
+                    "前の夜より"
+                } else {
+                    "この夜で"
+                },
                 if last.gained >= 0 { "+" } else { "" },
                 last.gained
             );
@@ -316,13 +329,19 @@ pub fn WeakPanel<T: HasStat>(
     #[prop(optional, into)] on_more: Option<Callback<()>>,
 ) -> impl IntoView {
     let selectable = limit.is_none();
-    let shown = Memo::new(move |_| items.with(|i| match limit {
-        Some(l) => i.iter().take(l).cloned().collect::<Vec<T>>(),
-        None => i.clone(),
-    }));
+    let shown = Memo::new(move |_| {
+        items.with(|i| match limit {
+            Some(l) => i.iter().take(l).cloned().collect::<Vec<T>>(),
+            None => i.clone(),
+        })
+    });
     let selected = RwSignal::new(Vec::<String>::new());
     let targets = Memo::new(move |_| {
-        if selectable { selected.get() } else { shown.with(|s| s.iter().map(|x| x.stat().id.clone()).collect()) }
+        if selectable {
+            selected.get()
+        } else {
+            shown.with(|s| s.iter().map(|x| x.stat().id.clone()).collect())
+        }
     });
     view! {
         <section class=format!("{CARD} space-y-2") data-testid="stats-weak">
@@ -470,7 +489,11 @@ pub fn ItemBrowser<T: HasStat>(
         let g = group.get();
         let ids: Option<std::collections::HashSet<String>> = (!g.is_empty()).then(|| {
             sections.with(|ss| {
-                ss.iter().flat_map(|s| &s.rows).find(|r| r.key == g).map(|r| r.ids.iter().cloned().collect()).unwrap_or_default()
+                ss.iter()
+                    .flat_map(|s| &s.rows)
+                    .find(|r| r.key == g)
+                    .map(|r| r.ids.iter().cloned().collect())
+                    .unwrap_or_default()
             })
         });
         let st = status.get();
@@ -488,7 +511,8 @@ pub fn ItemBrowser<T: HasStat>(
         });
         sort_items(&filtered, |x| x.stat(), sort_key.get(), reverse.get())
     });
-    let filtered = move || !group.get().is_empty() || status.get().is_some() || !query.get().is_empty();
+    let filtered =
+        move || !group.get().is_empty() || status.get().is_some() || !query.get().is_empty();
     let sorts = [
         (ItemSortKey::Order, "order", "問題の順"),
         (ItemSortKey::Rate, "rate", "正答率の低い順"),

@@ -10,7 +10,12 @@ pub const INK_COLOR: &str = "#111111";
 
 /// canvas の画素数を、表示の大きさ（CSS px）と画素密度に合わせる。
 /// size は幅、aspect は高さ ÷ 幅（漢字は正方形で 1、英単語は横長）
-pub fn setup_canvas(canvas: &HtmlCanvasElement, size: f64, dpr: f64, aspect: f64) -> Option<CanvasRenderingContext2d> {
+pub fn setup_canvas(
+    canvas: &HtmlCanvasElement,
+    size: f64,
+    dpr: f64,
+    aspect: f64,
+) -> Option<CanvasRenderingContext2d> {
     let px = ((size * dpr).round() as u32).max(1);
     let py = ((size * aspect * dpr).round() as u32).max(1);
     if canvas.width() != px {
@@ -26,7 +31,11 @@ pub fn setup_canvas(canvas: &HtmlCanvasElement, size: f64, dpr: f64, aspect: f64
 }
 
 fn apply_style(ctx: &CanvasRenderingContext2d, op: &StrokeOp) {
-    let _ = ctx.set_global_composite_operation(if op.tool == Tool::Eraser { "destination-out" } else { "source-over" });
+    let _ = ctx.set_global_composite_operation(if op.tool == Tool::Eraser {
+        "destination-out"
+    } else {
+        "source-over"
+    });
     ctx.set_stroke_style_str(INK_COLOR);
     ctx.set_fill_style_str(INK_COLOR);
     ctx.set_line_width(op.width);
@@ -57,7 +66,13 @@ fn draw_uniform(ctx: &CanvasRenderingContext2d, op: &StrokeOp) {
     let Some(first) = pts.first() else { return };
     if pts.len() == 1 {
         ctx.begin_path();
-        let _ = ctx.arc(first.x, first.y, op.width / 2.0, 0.0, std::f64::consts::PI * 2.0);
+        let _ = ctx.arc(
+            first.x,
+            first.y,
+            op.width / 2.0,
+            0.0,
+            std::f64::consts::PI * 2.0,
+        );
         ctx.fill();
         return;
     }
@@ -91,13 +106,21 @@ pub fn draw_segment(ctx: &CanvasRenderingContext2d, op: &StrokeOp, from: usize) 
     let pts = &op.points;
     apply_style(ctx, op);
     ctx.begin_path();
-    let Some(start) = pts.get(from.saturating_sub(1)) else { return };
+    let Some(start) = pts.get(from.saturating_sub(1)) else {
+        return;
+    };
     ctx.move_to(start.x, start.y);
     for p in pts.iter().skip(from.max(1)) {
         ctx.line_to(p.x, p.y);
     }
     if pts.len() == 1 {
-        let _ = ctx.arc(start.x, start.y, op.width / 2.0, 0.0, std::f64::consts::PI * 2.0);
+        let _ = ctx.arc(
+            start.x,
+            start.y,
+            op.width / 2.0,
+            0.0,
+            std::f64::consts::PI * 2.0,
+        );
         ctx.fill();
     } else {
         ctx.stroke();
@@ -136,7 +159,12 @@ impl LiveStroke {
     /// 線の点を囲む四角（canvas の画素）
     fn box_of(c: &HtmlCanvasElement, op: &StrokeOp) -> [f64; 4] {
         let k = c.width() as f64;
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for p in &op.points {
             x0 = x0.min(p.x);
             y0 = y0.min(p.y);
@@ -146,7 +174,12 @@ impl LiveStroke {
         let pad = op.width * 1.5 + 2.0 / k;
         let bx = ((x0 - pad) * k).floor().max(0.0);
         let by = ((y0 - pad) * k).floor().max(0.0);
-        [bx, by, (c.width() as f64).min(((x1 + pad) * k).ceil()) - bx, (c.height() as f64).min(((y1 + pad) * k).ceil()) - by]
+        [
+            bx,
+            by,
+            (c.width() as f64).min(((x1 + pad) * k).ceil()) - bx,
+            (c.height() as f64).min(((y1 + pad) * k).ceil()) - by,
+        ]
     }
 
     pub fn draw(&self, ctx: &CanvasRenderingContext2d, op: &StrokeOp, from: usize) {
@@ -158,7 +191,10 @@ impl LiveStroke {
         let mut snap = self.snap.borrow_mut();
         if from == 0 || snap.is_none() {
             if snap.is_none() {
-                *snap = crate::dom::document().create_element("canvas").ok().and_then(|e| e.dyn_into().ok());
+                *snap = crate::dom::document()
+                    .create_element("canvas")
+                    .ok()
+                    .and_then(|e| e.dyn_into().ok());
             }
             let Some(s) = snap.as_ref() else { return };
             if s.width() != c.width() {
@@ -167,7 +203,11 @@ impl LiveStroke {
             if s.height() != c.height() {
                 s.set_height(c.height());
             }
-            let Some(sctx) = s.get_context("2d").ok().flatten().and_then(|x| x.dyn_into::<CanvasRenderingContext2d>().ok())
+            let Some(sctx) = s
+                .get_context("2d")
+                .ok()
+                .flatten()
+                .and_then(|x| x.dyn_into::<CanvasRenderingContext2d>().ok())
             else {
                 return;
             };
@@ -180,7 +220,12 @@ impl LiveStroke {
             Some(p) => {
                 let x = p[0].min(b[0]);
                 let y = p[1].min(b[1]);
-                [x, y, (p[0] + p[2]).max(b[0] + b[2]) - x, (p[1] + p[3]).max(b[1] + b[3]) - y]
+                [
+                    x,
+                    y,
+                    (p[0] + p[2]).max(b[0] + b[2]) - x,
+                    (p[1] + p[3]).max(b[1] + b[3]) - y,
+                ]
             }
             None => b,
         };
@@ -190,9 +235,10 @@ impl LiveStroke {
         if u[2] > 0.0 && u[3] > 0.0 {
             ctx.clear_rect(u[0], u[1], u[2], u[3]);
             if let Some(s) = snap.as_ref() {
-                let _ = ctx.draw_image_with_html_canvas_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
-                    s, u[0], u[1], u[2], u[3], u[0], u[1], u[2], u[3],
-                );
+                let _ = ctx
+                    .draw_image_with_html_canvas_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
+                        s, u[0], u[1], u[2], u[3], u[0], u[1], u[2], u[3],
+                    );
             }
         }
         ctx.restore();
@@ -217,12 +263,20 @@ pub fn english_guide_background() -> String {
     let line = |y: f64, color: &str, px: f64| {
         let a = format!("calc({}% - {}px)", y * 100.0, px / 2.0);
         let b = format!("calc({}% + {}px)", y * 100.0, px / 2.0);
-        format!("linear-gradient(to bottom, transparent {a}, {color} {a}, {color} {b}, transparent {b})")
+        format!(
+            "linear-gradient(to bottom, transparent {a}, {color} {a}, {color} {b}, transparent {b})"
+        )
     };
     ENGLISH_LINES
         .iter()
         .enumerate()
-        .map(|(i, &y)| if i == BASELINE_INDEX { line(y, "#f87171", 2.0) } else { line(y, "#93c5fd", 1.5) })
+        .map(|(i, &y)| {
+            if i == BASELINE_INDEX {
+                line(y, "#f87171", 2.0)
+            } else {
+                line(y, "#93c5fd", 1.5)
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }

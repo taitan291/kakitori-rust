@@ -21,8 +21,7 @@ pub mod btn {
 pub const CARD: &str = "rounded-2xl border border-stone-200 bg-white p-4";
 
 /// 見出しの「‹ 戻る」のリンク（左にアイコン。漢字・英単語・設定で共通）
-pub const BACK_LINK: &str =
-    "inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white pr-3 pl-1 text-base text-stone-700";
+pub const BACK_LINK: &str = "inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white pr-3 pl-1 text-base text-stone-700";
 
 /// 切り替えのボタン（btn::SMALL）が押されているとき（一覧の「隠す」など）
 pub const PRESSED: &str = "border-stone-900 bg-stone-900 text-white";
@@ -238,7 +237,11 @@ pub fn StartBar(children: Children) -> impl IntoView {
 
 /// 画面の中の切り替え（統計の「まとめ / 苦手 / 1つずつ」など。漢字・英単語で共通）
 #[component]
-pub fn TabBar<K>(tabs: Vec<(K, &'static str)>, #[prop(into)] value: Signal<K>, #[prop(into)] on_change: Callback<K>) -> impl IntoView
+pub fn TabBar<K>(
+    tabs: Vec<(K, &'static str)>,
+    #[prop(into)] value: Signal<K>,
+    #[prop(into)] on_change: Callback<K>,
+) -> impl IntoView
 where
     K: Copy + PartialEq + Send + Sync + 'static,
 {

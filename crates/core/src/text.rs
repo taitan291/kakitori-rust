@@ -79,7 +79,10 @@ pub fn char_len(s: &str) -> usize {
 
 /// 文字の位置で切り出す
 pub fn char_slice(s: &str, start: usize, end: usize) -> String {
-    s.chars().skip(start).take(end.saturating_sub(start)).collect()
+    s.chars()
+        .skip(start)
+        .take(end.saturating_sub(start))
+        .collect()
 }
 
 #[cfg(test)]

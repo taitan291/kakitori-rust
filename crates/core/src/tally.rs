@@ -15,7 +15,11 @@ pub struct Tally {
 
 /// 正答率。解答なしは 0
 pub fn rate(correct: usize, total: usize) -> f64 {
-    if total == 0 { 0.0 } else { correct as f64 / total as f64 }
+    if total == 0 {
+        0.0
+    } else {
+        correct as f64 / total as f64
+    }
 }
 
 /// 解答の数・正解の数・正答率
@@ -28,7 +32,11 @@ pub fn tally<'a, I: IntoIterator<Item = bool>>(corrects: I) -> Tally {
             correct += 1;
         }
     }
-    Tally { total, correct, rate: rate(correct, total) }
+    Tally {
+        total,
+        correct,
+        rate: rate(correct, total),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -48,7 +56,10 @@ pub fn tally_by_question<T: AnswerRecord>(attempts: &[T]) -> Vec<QuestionTally> 
     let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for a in sort_attempts(attempts) {
         let i = *index.entry(a.question_id().to_string()).or_insert_with(|| {
-            order.push(QuestionTally { question_id: a.question_id().to_string(), ..Default::default() });
+            order.push(QuestionTally {
+                question_id: a.question_id().to_string(),
+                ..Default::default()
+            });
             order.len() - 1
         });
         let s = &mut order[i];
@@ -106,7 +117,11 @@ pub fn pick_weak<T: WeakKey + Clone>(
     min_attempts: usize,
     tie: impl Fn(&T, &T) -> Ordering,
 ) -> Vec<T> {
-    let mut out: Vec<T> = stats.iter().filter(|s| s.total() >= min_attempts && s.wrong() > 0).cloned().collect();
+    let mut out: Vec<T> = stats
+        .iter()
+        .filter(|s| s.total() >= min_attempts && s.wrong() > 0)
+        .cloned()
+        .collect();
     out.sort_by(|a, b| {
         last_wrong(b.history())
             .cmp(&last_wrong(a.history()))

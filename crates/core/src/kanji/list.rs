@@ -48,5 +48,7 @@ pub fn group_by_round(list: &[Question]) -> Vec<RoundGroup> {
     for q in list {
         map.entry(q.round).or_default().push(q.clone());
     }
-    map.into_iter().map(|(round, questions)| RoundGroup { round, questions }).collect()
+    map.into_iter()
+        .map(|(round, questions)| RoundGroup { round, questions })
+        .collect()
 }

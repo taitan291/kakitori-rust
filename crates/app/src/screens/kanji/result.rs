@@ -18,19 +18,40 @@ use crate::state::router::{Route, go};
 pub fn ResultScreen() -> impl IntoView {
     let quiz = kanji_quiz();
     guard_route(quiz, Route::Result);
-    let confirmed = Memo::new(move |_| quiz.quiz.with(|q| q.as_ref().filter(|q| q.phase == QuizPhase::Confirmed).cloned()));
-    let wrong = Memo::new(move |_| confirmed.with(|q| q.as_ref().map(|q| q.wrong_question_ids()).unwrap_or_default()));
-    let total = Memo::new(move |_| confirmed.with(|q| q.as_ref().map_or(0, |q| q.question_ids.len())));
+    let confirmed = Memo::new(move |_| {
+        quiz.quiz.with(|q| {
+            q.as_ref()
+                .filter(|q| q.phase == QuizPhase::Confirmed)
+                .cloned()
+        })
+    });
+    let wrong = Memo::new(move |_| {
+        confirmed.with(|q| {
+            q.as_ref()
+                .map(|q| q.wrong_question_ids())
+                .unwrap_or_default()
+        })
+    });
+    let total =
+        Memo::new(move |_| confirmed.with(|q| q.as_ref().map_or(0, |q| q.question_ids.len())));
     // 点数のカードの上に出す、何をしたか
     let title = Signal::derive(move || {
         confirmed
-            .with(|q| if q.as_ref().is_some_and(|q| q.mode == Mode::Review) { "漢字・復習" } else { "漢字・出題" })
+            .with(|q| {
+                if q.as_ref().is_some_and(|q| q.mode == Mode::Review) {
+                    "漢字・復習"
+                } else {
+                    "漢字・出題"
+                }
+            })
             .to_string()
     });
 
     // 間違えた問題だけで、すぐに次の回を始める（仕様書 6.2）
     let retry_wrong = move || {
-        let Some(q) = confirmed.get_untracked() else { return };
+        let Some(q) = confirmed.get_untracked() else {
+            return;
+        };
         let w = wrong.get_untracked();
         if w.is_empty() {
             return;
@@ -39,7 +60,9 @@ pub fn ResultScreen() -> impl IntoView {
     };
     // 間違えた問題を、見ながら書いて練習してから解き直す
     let practice_then_retry = move || {
-        let Some(q) = confirmed.get_untracked() else { return };
+        let Some(q) = confirmed.get_untracked() else {
+            return;
+        };
         let w = wrong.get_untracked();
         if w.is_empty() {
             return;
@@ -47,7 +70,11 @@ pub fn ResultScreen() -> impl IntoView {
         practice_plan().set(Some(PracticePlan {
             kind: PlanKind::Retry,
             question_ids: w.clone(),
-            retry: Retry { question_ids: shuffle(&w, &mut MathRandom), mode: q.mode, range: q.range },
+            retry: Retry {
+                question_ids: shuffle(&w, &mut MathRandom),
+                mode: q.mode,
+                range: q.range,
+            },
         }));
         quiz.close();
         go(Route::Practice, false);

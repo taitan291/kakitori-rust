@@ -37,7 +37,12 @@ pub fn screen(r: Route) -> AnyView {
 
 /// 例文。yomi の部分を太字にする（仕様書 9.1）。vertical なら縦書き
 #[component]
-pub fn FuruText(furu: String, yomi: String, #[prop(optional)] vertical: bool, #[prop(default = "")] class: &'static str) -> impl IntoView {
+pub fn FuruText(
+    furu: String,
+    yomi: String,
+    #[prop(optional)] vertical: bool,
+    #[prop(default = "")] class: &'static str,
+) -> impl IntoView {
     let p = split_furu(&furu, &yomi);
     view! {
         <p

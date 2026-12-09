@@ -27,14 +27,19 @@ pub fn ListScreen() -> impl IntoView {
 
     let rounds = Memo::new(move |_| q.list.with(|l| list_rounds(l)));
     // 回の選択肢を定期テストごとに区切る（テストが1つだけなら区切らない）
-    let round_groups = Memo::new(move |_| rounds.with(|r| q.tests.with(|t| group_rounds_by_test(r, t))));
+    let round_groups =
+        Memo::new(move |_| rounds.with(|r| q.tests.with(|t| group_rounds_by_test(r, t))));
     // 回 → その回のテストの名前（テストが2つ以上あるときだけ、見出しに使う）
     let test_of_round = Memo::new(move |_| {
         round_groups.with(|gs| {
             let mut m: HashMap<i64, String> = HashMap::new();
             if gs.len() > 1 {
                 for g in gs {
-                    let name = g.test.as_ref().map(|t| test_label(&t.info)).unwrap_or_else(|| "その他の回".into());
+                    let name = g
+                        .test
+                        .as_ref()
+                        .map(|t| test_label(&t.info))
+                        .unwrap_or_else(|| "その他の回".into());
                     for r in &g.rounds {
                         m.insert(*r, name.clone());
                     }
@@ -44,7 +49,10 @@ pub fn ListScreen() -> impl IntoView {
         })
     });
     let shown = Memo::new(move |_| {
-        let f = KanjiListFilter { round: round.get(), query: query.get() };
+        let f = KanjiListFilter {
+            round: round.get(),
+            query: query.get(),
+        };
         q.list.with(|l| filter_kanji_list(l, &f))
     });
     let groups = Memo::new(move |_| shown.with(|s| group_by_round(s)));
@@ -78,7 +86,12 @@ pub fn ListScreen() -> impl IntoView {
         let open = Memo::new(move |_| is_open(&id));
         let in_review = Memo::new(move |_| h.review.with(|r| r.contains(&id2)));
         let detail_id = format!("detail-{}", x.id);
-        let (kanji, yomi, furu, imi) = (x.kanji.clone(), x.yomi.clone(), x.furu.clone(), x.imi.clone());
+        let (kanji, yomi, furu, imi) = (
+            x.kanji.clone(),
+            x.yomi.clone(),
+            x.furu.clone(),
+            x.imi.clone(),
+        );
         view! {
             <li
                 class=move || {

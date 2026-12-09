@@ -11,7 +11,10 @@ use crate::handwriting::InkView;
 const K: f64 = 1000.0;
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// 紙面の SVG（文字列）。answers は赤で書く答え（採点のときなど）
@@ -23,7 +26,16 @@ pub fn sheet_svg(layout: &SheetLayout, answers: Option<&[String]>) -> String {
     );
     for it in &layout.items {
         match it {
-            SheetItem::Text { x, y, text, size, bold, underline, right, gray } => {
+            SheetItem::Text {
+                x,
+                y,
+                text,
+                size,
+                bold,
+                underline,
+                right,
+                gray,
+            } => {
                 s += &format!(
                     r#"<text x="{}" y="{}" font-size="{}" font-weight="{}" text-anchor="{}"{} fill="{}" xml:space="preserve">{}</text>"#,
                     x * K,
@@ -31,7 +43,11 @@ pub fn sheet_svg(layout: &SheetLayout, answers: Option<&[String]>) -> String {
                     size * K,
                     if *bold { 700 } else { 400 },
                     if *right { "end" } else { "start" },
-                    if *underline { r#" text-decoration="underline""# } else { "" },
+                    if *underline {
+                        r#" text-decoration="underline""#
+                    } else {
+                        ""
+                    },
                     if *gray { "#57534e" } else { "#1c1917" },
                     esc(text)
                 );
@@ -43,10 +59,20 @@ pub fn sheet_svg(layout: &SheetLayout, answers: Option<&[String]>) -> String {
                     y * K,
                     w * K,
                     h * K,
-                    if *dotted { r#" stroke-dasharray="2 3""# } else { "" }
+                    if *dotted {
+                        r#" stroke-dasharray="2 3""#
+                    } else {
+                        ""
+                    }
                 );
             }
-            SheetItem::Line { x1, y1, x2, y2, gray } => {
+            SheetItem::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                gray,
+            } => {
                 s += &format!(
                     r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-width="1"></line>"#,
                     x1 * K,
@@ -79,7 +105,10 @@ pub fn sheet_svg(layout: &SheetLayout, answers: Option<&[String]>) -> String {
 
 /// 紙面（親の枠いっぱいに広がる。親は relative にする）
 #[component]
-pub fn SheetPaper(layout: SheetLayout, #[prop(into, optional)] answers: Signal<Option<Vec<String>>>) -> impl IntoView {
+pub fn SheetPaper(
+    layout: SheetLayout,
+    #[prop(into, optional)] answers: Signal<Option<Vec<String>>>,
+) -> impl IntoView {
     let html = Memo::new(move |_| answers.with(|a| sheet_svg(&layout, a.as_deref())));
     view! { <div class="contents" inner_html=html></div> }
 }

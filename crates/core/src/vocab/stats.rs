@@ -8,7 +8,9 @@ use super::words::Word;
 use crate::progress::{GroupRow, GroupSection, StatItem, chunk, progress_of, status_of};
 use crate::review::Contains;
 use crate::tally::{QuestionTally, Tally, pick_weak, rate, tally, tally_by_question};
-use crate::test_index::{CocetQuiz, CocetTest, TestPicks, cocet_test_words, format_word_list, test_label};
+use crate::test_index::{
+    CocetQuiz, CocetTest, TestPicks, cocet_test_words, format_word_list, test_label,
+};
 use crate::text::{fold, split_spaces};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +56,11 @@ pub struct ModeStats {
 fn parse_n(id: &str) -> f64 {
     // JavaScript の Number(id)
     let t = id.trim();
-    if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(f64::NAN) }
+    if t.is_empty() {
+        0.0
+    } else {
+        t.parse::<f64>().unwrap_or(f64::NAN)
+    }
 }
 
 /// 単語ごとの集計。解答のある単語だけを、番号順で返す
@@ -65,15 +71,26 @@ pub fn stats_by_word(attempts: &[VocabAttempt], words: &[Word]) -> Vec<WordStats
         .map(|s| {
             let n = parse_n(&s.question_id);
             let word = by_id.get(&s.question_id).map(|w| (*w).clone());
-            WordStats { n: if n.is_finite() { n as i64 } else { i64::MAX }, word, tally: s }
+            WordStats {
+                n: if n.is_finite() { n as i64 } else { i64::MAX },
+                word,
+                tally: s,
+            }
         })
         .collect();
-    out.sort_by(|a, b| a.n.cmp(&b.n).then_with(|| a.tally.question_id.cmp(&b.tally.question_id)));
+    out.sort_by(|a, b| {
+        a.n.cmp(&b.n)
+            .then_with(|| a.tally.question_id.cmp(&b.tally.question_id))
+    });
     out
 }
 
 /// 100語ごとなどの区切りの集計。単語の無い区切りは出さない
-pub fn stats_by_block(attempts: &[VocabAttempt], words: &[Word], block_size: i64) -> Vec<BlockStats> {
+pub fn stats_by_block(
+    attempts: &[VocabAttempt],
+    words: &[Word],
+    block_size: i64,
+) -> Vec<BlockStats> {
     let block_of = |n: i64| (n - 1).div_euclid(block_size);
     let mut blocks: BTreeMap<i64, BlockStats> = BTreeMap::new();
     let ensure = |b: i64, blocks: &mut BTreeMap<i64, BlockStats>| {
@@ -122,7 +139,10 @@ pub fn stats_by_block(attempts: &[VocabAttempt], words: &[Word], block_size: i64
 pub fn stats_by_mode(attempts: &[VocabAttempt]) -> Vec<ModeStats> {
     VocabMode::ALL
         .iter()
-        .map(|m| ModeStats { mode: *m, tally: tally(attempts.iter().filter(|a| a.mode == *m).map(|a| a.correct)) })
+        .map(|m| ModeStats {
+            mode: *m,
+            tally: tally(attempts.iter().filter(|a| a.mode == *m).map(|a| a.correct)),
+        })
         .filter(|s| s.tally.total > 0)
         .collect()
 }
@@ -138,7 +158,11 @@ pub fn vocab_overall<'a>(attempts: impl IntoIterator<Item = &'a VocabAttempt>) -
     let list: Vec<&VocabAttempt> = attempts.into_iter().collect();
     VocabOverall {
         tally: tally(list.iter().map(|a| a.correct)),
-        words: list.iter().map(|a| a.question_id.as_str()).collect::<HashSet<_>>().len(),
+        words: list
+            .iter()
+            .map(|a| a.question_id.as_str())
+            .collect::<HashSet<_>>()
+            .len(),
     }
 }
 
@@ -177,10 +201,17 @@ pub struct GroupStats {
 /// 単語の番号の集まりについての集計
 pub fn stats_for_words(attempts: &[VocabAttempt], words: &[i64]) -> GroupStats {
     let ids: HashSet<String> = words.iter().map(|n| n.to_string()).collect();
-    let hit: Vec<&VocabAttempt> = attempts.iter().filter(|a| ids.contains(&a.question_id)).collect();
+    let hit: Vec<&VocabAttempt> = attempts
+        .iter()
+        .filter(|a| ids.contains(&a.question_id))
+        .collect();
     GroupStats {
         tally: tally(hit.iter().map(|a| a.correct)),
-        tried: hit.iter().map(|a| a.question_id.as_str()).collect::<HashSet<_>>().len(),
+        tried: hit
+            .iter()
+            .map(|a| a.question_id.as_str())
+            .collect::<HashSet<_>>()
+            .len(),
         size: ids.len(),
     }
 }
@@ -199,7 +230,11 @@ pub fn stats_by_test(attempts: &[VocabAttempt], tests: &[CocetTest]) -> Vec<Test
         .map(|t| TestStats {
             test: t.clone(),
             stats: stats_for_words(attempts, &cocet_test_words(t, None)),
-            quizzes: t.quizzes.iter().map(|q| (q.clone(), stats_for_words(attempts, &q.words))).collect(),
+            quizzes: t
+                .quizzes
+                .iter()
+                .map(|q| (q.clone(), stats_for_words(attempts, &q.words)))
+                .collect(),
         })
         .collect()
 }
@@ -229,7 +264,10 @@ impl crate::tally::WeakKey for VocabItem {
 
 /// 範囲の単語（words の順）を統計の行にする。まだ解いていない単語も入る
 pub fn vocab_items(words: &[Word], by_word: &[WordStats], review: &dyn Contains) -> Vec<VocabItem> {
-    let stats: HashMap<&str, &WordStats> = by_word.iter().map(|s| (s.tally.question_id.as_str(), s)).collect();
+    let stats: HashMap<&str, &WordStats> = by_word
+        .iter()
+        .map(|s| (s.tally.question_id.as_str(), s))
+        .collect();
     let tried: HashSet<String> = stats.keys().map(|k| k.to_string()).collect();
     words
         .iter()
@@ -268,9 +306,19 @@ pub fn vocab_sections(
 ) -> Vec<GroupSection> {
     let in_range: HashSet<i64> = words.iter().map(|w| w.n).collect();
     let row = |key: String, label: String, ns: &[i64], sub: Option<String>| {
-        let ids: Vec<String> = ns.iter().filter(|n| in_range.contains(n)).map(|n| n.to_string()).collect();
+        let ids: Vec<String> = ns
+            .iter()
+            .filter(|n| in_range.contains(n))
+            .map(|n| n.to_string())
+            .collect();
         let progress = progress_of(&ids, tried, review).progress;
-        GroupRow { key, label, sub: sub.filter(|s| !s.is_empty()), ids, progress }
+        GroupRow {
+            key,
+            label,
+            sub: sub.filter(|s| !s.is_empty()),
+            ids,
+            progress,
+        }
     };
     if let Some(picks) = picks
         && !tests.is_empty()
@@ -292,7 +340,12 @@ pub fn vocab_sections(
                                 .filter(|s| !s.is_empty())
                                 .collect::<Vec<_>>()
                                 .join("・");
-                            row(format!("{}/{}", t.info.id, q.name), format!("第{}回", q.name), &q.words, Some(sub))
+                            row(
+                                format!("{}/{}", t.info.id, q.name),
+                                format!("第{}回", q.name),
+                                &q.words,
+                                Some(sub),
+                            )
                         })
                         .collect(),
                 }
@@ -316,7 +369,9 @@ pub fn vocab_sections(
 
 /// "2026-12-08" → "12/8"（日付がなければ空）
 fn short_date(date: Option<&str>) -> String {
-    let Some(d) = date.filter(|d| !d.is_empty()) else { return String::new() };
+    let Some(d) = date.filter(|d| !d.is_empty()) else {
+        return String::new();
+    };
     let mut it = d.split('-');
     let _ = it.next();
     let m: i64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);

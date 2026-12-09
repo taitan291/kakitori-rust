@@ -41,7 +41,11 @@ pub struct RoundStats {
 /// 漢字（問題）ごとの集計。解答のある問題だけを、問題の並び順（削除された問題は最後）で返す
 pub fn stats_by_question(attempts: &[Attempt], questions: &[Question]) -> Vec<QuestionStats> {
     let by_id: HashMap<&str, &Question> = questions.iter().map(|q| (q.id.as_str(), q)).collect();
-    let order: HashMap<&str, usize> = questions.iter().enumerate().map(|(i, q)| (q.id.as_str(), i)).collect();
+    let order: HashMap<&str, usize> = questions
+        .iter()
+        .enumerate()
+        .map(|(i, q)| (q.id.as_str(), i))
+        .collect();
     let mut out: Vec<QuestionStats> = tally_by_question(attempts)
         .into_iter()
         .map(|s| {
@@ -50,9 +54,16 @@ pub fn stats_by_question(attempts: &[Attempt], questions: &[Question]) -> Vec<Qu
         })
         .collect();
     out.sort_by(|a, b| {
-        let oa = order.get(a.tally.question_id.as_str()).copied().unwrap_or(usize::MAX);
-        let ob = order.get(b.tally.question_id.as_str()).copied().unwrap_or(usize::MAX);
-        oa.cmp(&ob).then_with(|| a.tally.question_id.cmp(&b.tally.question_id))
+        let oa = order
+            .get(a.tally.question_id.as_str())
+            .copied()
+            .unwrap_or(usize::MAX);
+        let ob = order
+            .get(b.tally.question_id.as_str())
+            .copied()
+            .unwrap_or(usize::MAX);
+        oa.cmp(&ob)
+            .then_with(|| a.tally.question_id.cmp(&b.tally.question_id))
     });
     out
 }
@@ -61,7 +72,9 @@ pub fn stats_by_question(attempts: &[Attempt], questions: &[Question]) -> Vec<Qu
 pub fn stats_by_round(attempts: &[Attempt]) -> Vec<RoundStats> {
     let mut map: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
     for a in attempts {
-        let Some(r) = parse_question_id(&a.question_id) else { continue };
+        let Some(r) = parse_question_id(&a.question_id) else {
+            continue;
+        };
         let e = map.entry(r.round).or_insert((0, 0));
         e.0 += 1;
         if a.correct {
@@ -69,7 +82,14 @@ pub fn stats_by_round(attempts: &[Attempt]) -> Vec<RoundStats> {
         }
     }
     map.into_iter()
-        .map(|(round, (total, correct))| RoundStats { round, tally: Tally { total, correct, rate: rate(correct, total) } })
+        .map(|(round, (total, correct))| RoundStats {
+            round,
+            tally: Tally {
+                total,
+                correct,
+                rate: rate(correct, total),
+            },
+        })
         .collect()
 }
 
@@ -91,7 +111,10 @@ pub struct OverallStats {
 pub fn overall_stats(attempts: &[Attempt]) -> OverallStats {
     let sorted = sort_attempts(attempts);
     let last_session = sorted.last().map(|last| {
-        let in_session: Vec<&Attempt> = attempts.iter().filter(|a| a.session_id == last.session_id).collect();
+        let in_session: Vec<&Attempt> = attempts
+            .iter()
+            .filter(|a| a.session_id == last.session_id)
+            .collect();
         LastSession {
             session_id: last.session_id.clone(),
             total: in_session.len(),
@@ -99,12 +122,17 @@ pub fn overall_stats(attempts: &[Attempt]) -> OverallStats {
             answered_at: last.answered_at.clone(),
         }
     });
-    OverallStats { tally: tally(attempts.iter().map(|a| a.correct)), last_session }
+    OverallStats {
+        tally: tally(attempts.iter().map(|a| a.correct)),
+        last_session,
+    }
 }
 
 /// 苦手な漢字（仕様書 5.3）
 pub fn weak_questions(stats: &[QuestionStats], min_attempts: usize) -> Vec<QuestionStats> {
-    pick_weak(stats, min_attempts, |a, b| a.tally.question_id.cmp(&b.tally.question_id))
+    pick_weak(stats, min_attempts, |a, b| {
+        a.tally.question_id.cmp(&b.tally.question_id)
+    })
 }
 
 /// 統計の1行（漢字）。範囲のすべての問題について作る
@@ -130,8 +158,15 @@ impl crate::tally::WeakKey for KanjiItem {
 }
 
 /// 範囲の問題（list の順）を統計の行にする。まだ解いていない問題も入る
-pub fn kanji_items(list: &[Question], by_question: &[QuestionStats], review: &dyn Contains) -> Vec<KanjiItem> {
-    let stats: HashMap<&str, &QuestionStats> = by_question.iter().map(|s| (s.tally.question_id.as_str(), s)).collect();
+pub fn kanji_items(
+    list: &[Question],
+    by_question: &[QuestionStats],
+    review: &dyn Contains,
+) -> Vec<KanjiItem> {
+    let stats: HashMap<&str, &QuestionStats> = by_question
+        .iter()
+        .map(|s| (s.tally.question_id.as_str(), s))
+        .collect();
     let tried: HashSet<String> = stats.keys().map(|k| k.to_string()).collect();
     list.iter()
         .map(|q| {
@@ -154,8 +189,14 @@ pub fn kanji_items(list: &[Question], by_question: &[QuestionStats], review: &dy
 
 /// 苦手な漢字（範囲の中。最後が×のものを先に）
 pub fn weak_kanji(items: &[KanjiItem], min_attempts: usize) -> Vec<KanjiItem> {
-    let order: HashMap<&str, usize> = items.iter().enumerate().map(|(i, s)| (s.item.id.as_str(), i)).collect();
-    pick_weak(items, min_attempts, |a, b| order[a.item.id.as_str()].cmp(&order[b.item.id.as_str()]))
+    let order: HashMap<&str, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.item.id.as_str(), i))
+        .collect();
+    pick_weak(items, min_attempts, |a, b| {
+        order[a.item.id.as_str()].cmp(&order[b.item.id.as_str()])
+    })
 }
 
 /// 回ごとの「覚えた」の行を、定期テストごとに区切る（古いテストが先）
@@ -177,7 +218,10 @@ pub fn kanji_sections(
     group_rounds_by_test(&rounds, tests)
         .into_iter()
         .map(|g| GroupSection {
-            key: g.test.as_ref().map_or("other".to_string(), |t| t.info.id.clone()),
+            key: g
+                .test
+                .as_ref()
+                .map_or("other".to_string(), |t| t.info.id.clone()),
             title: match &g.test {
                 Some(t) => Some(test_label(&t.info)),
                 None if !tests.is_empty() => Some("そのほか".into()),
@@ -187,9 +231,19 @@ pub fn kanji_sections(
                 .rounds
                 .iter()
                 .map(|r| {
-                    let ids = by_round.iter().find(|(x, _)| x == r).map(|(_, ids)| ids.clone()).unwrap_or_default();
+                    let ids = by_round
+                        .iter()
+                        .find(|(x, _)| x == r)
+                        .map(|(_, ids)| ids.clone())
+                        .unwrap_or_default();
                     let progress = progress_of(&ids, tried, review).progress;
-                    GroupRow { key: r.to_string(), label: format!("第{r}回"), sub: None, ids, progress }
+                    GroupRow {
+                        key: r.to_string(),
+                        label: format!("第{r}回"),
+                        sub: None,
+                        ids,
+                        progress,
+                    }
                 })
                 .collect(),
         })
@@ -202,7 +256,8 @@ pub fn matches_kanji(item: &KanjiItem, query: &str) -> bool {
         return true;
     }
     let q = &item.question;
-    to_katakana(&format!("{} {} {} {}", q.kanji, q.yomi, q.furu, q.imi)).contains(&to_katakana(query))
+    to_katakana(&format!("{} {} {} {}", q.kanji, q.yomi, q.furu, q.imi))
+        .contains(&to_katakana(query))
 }
 
 pub fn status_label(s: ItemStatus) -> &'static str {

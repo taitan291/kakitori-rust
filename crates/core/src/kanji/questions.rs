@@ -16,7 +16,10 @@ pub fn parse_question_id(id: &str) -> Option<QuestionRef> {
     if !is_ascii_digits(a) || !is_ascii_digits(b) {
         return None;
     }
-    Some(QuestionRef { round: a.parse().ok()?, number: b.parse().ok()? })
+    Some(QuestionRef {
+        round: a.parse().ok()?,
+        number: b.parse().ok()?,
+    })
 }
 
 /// 回の番号、問題番号の順に並べる比較
@@ -42,7 +45,9 @@ const FIELDS: [&str; 4] = ["kanji", "yomi", "furu", "imi"];
 /// JavaScript のオブジェクトのキーの順（整数のキーは小さい順で先、ほかは書いた順）
 pub fn js_key_order(map: &serde_json::Map<String, Value>) -> Vec<(&String, &Value)> {
     let is_index = |k: &str| {
-        is_ascii_digits(k) && (k == "0" || !k.starts_with('0')) && k.parse::<u64>().map(|n| n < 4_294_967_295).unwrap_or(false)
+        is_ascii_digits(k)
+            && (k == "0" || !k.starts_with('0'))
+            && k.parse::<u64>().map(|n| n < 4_294_967_295).unwrap_or(false)
     };
     let mut ints: Vec<(&String, &Value)> = map.iter().filter(|(k, _)| is_index(k)).collect();
     ints.sort_by_key(|(k, _)| k.parse::<u64>().unwrap_or(0));
@@ -56,7 +61,10 @@ pub fn parse_questions(raw: &Value) -> ParseResult {
     let mut errors = Vec::new();
     let mut questions = Vec::new();
     let Some(obj) = raw.as_object() else {
-        return ParseResult { questions, errors: vec!["問題データがオブジェクトではありません".into()] };
+        return ParseResult {
+            questions,
+            errors: vec!["問題データがオブジェクトではありません".into()],
+        };
     };
     for (round_key, items) in js_key_order(obj) {
         if !is_ascii_digits(round_key) {
@@ -100,7 +108,10 @@ pub fn parse_questions(raw: &Value) -> ParseResult {
             };
             let n = count_occurrences(&q.furu, &q.yomi);
             if n != 1 {
-                errors.push(format!("{}: yomi「{}」が furu に {} 回出てきます（ちょうど1回が必要）", q.id, q.yomi, n));
+                errors.push(format!(
+                    "{}: yomi「{}」が furu に {} 回出てきます（ちょうど1回が必要）",
+                    q.id, q.yomi, n
+                ));
                 continue;
             }
             questions.push(q);
@@ -118,5 +129,10 @@ pub fn parse_questions(raw: &Value) -> ParseResult {
 
 /// 回の番号の一覧（昇順）
 pub fn list_rounds(questions: &[Question]) -> Vec<i64> {
-    questions.iter().map(|q| q.round as i64).collect::<BTreeSet<_>>().into_iter().collect()
+    questions
+        .iter()
+        .map(|q| q.round as i64)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }

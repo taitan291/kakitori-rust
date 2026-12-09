@@ -70,7 +70,11 @@ impl TestMode {
         }
     }
     pub fn parse(s: &str) -> Option<TestMode> {
-        if s == "exam" { Some(TestMode::Exam) } else { TestKind::parse(s).map(TestMode::Kind) }
+        if s == "exam" {
+            Some(TestMode::Exam)
+        } else {
+            TestKind::parse(s).map(TestMode::Kind)
+        }
     }
     pub fn mode(self) -> VocabMode {
         match self {
@@ -141,27 +145,142 @@ fn info(
         Some(m) => format!("{m} {label}"),
         None => label.to_string(),
     };
-    let title = title.map(String::from).unwrap_or_else(|| format!("{short}（{how}）"));
-    ModeInfo { id, category, title, short, mark, label, how, description }
+    let title = title
+        .map(String::from)
+        .unwrap_or_else(|| format!("{short}（{how}）"));
+    ModeInfo {
+        id,
+        category,
+        title,
+        short,
+        mark,
+        label,
+        how,
+        description,
+    }
 }
 
 pub fn mode_info(m: VocabMode) -> ModeInfo {
     use ModeCategory::*;
     use VocabMode as M;
     match m {
-        M::Exam => info(m, Quiz, None, "小テスト", "紙面", "A 3問・B 3問・C 4問の10問を範囲から作り、いつもの小テストと同じ紙面に書く", None),
-        M::Tchoose => info(m, Write, Some("A"), "空欄", "書く", "英文の空欄に入る英単語を語群から選び、文に合う形にして書く", None),
-        M::Tfill => info(m, Write, Some("B"), "和訳", "書く", "英文と和訳を見て、空欄に入る英単語を書く", None),
-        M::Tmean => info(m, Write, Some("C"), "意味", "書く", "英文の太字の英単語の意味を日本語で書く", None),
-        M::Fmc => info(m, Test, Some("A"), "空欄", "4択", "英文の空欄に入る英単語を4つから選ぶ", None),
-        M::Fmcja => info(m, Test, Some("B"), "和訳", "4択", "英文と和訳を見て、空欄に入る英単語を4つから選ぶ", None),
-        M::Smc => info(m, Test, Some("C"), "意味", "4択", "英文の太字の英単語の意味を4つから選ぶ", None),
-        M::Flash => info(m, Practice, None, "カード", "覚える", "表の英単語を見て意味を思い出し、裏の意味と例文で確かめる", Some("カード")),
-        M::Ej => info(m, Practice, None, "英→日", "4択", "英単語を見て、意味を4つから選ぶ", None),
-        M::Je => info(m, Practice, None, "日→英", "4択", "意味を見て、英単語を4つから選ぶ", None),
-        M::Write => info(m, Legacy, None, "書き取り", "書く", "意味と例文を見て、英単語を書く", Some("書き取り（前の形）")),
-        M::Type => info(m, Legacy, None, "タイピング", "打つ", "意味を見て、英単語を打つ", Some("タイピング（前の形）")),
-        M::Fill => info(m, Legacy, None, "穴埋め", "打つ", "例文を見て、空欄に入る英単語を打つ", Some("穴埋め（前の形）")),
+        M::Exam => info(
+            m,
+            Quiz,
+            None,
+            "小テスト",
+            "紙面",
+            "A 3問・B 3問・C 4問の10問を範囲から作り、いつもの小テストと同じ紙面に書く",
+            None,
+        ),
+        M::Tchoose => info(
+            m,
+            Write,
+            Some("A"),
+            "空欄",
+            "書く",
+            "英文の空欄に入る英単語を語群から選び、文に合う形にして書く",
+            None,
+        ),
+        M::Tfill => info(
+            m,
+            Write,
+            Some("B"),
+            "和訳",
+            "書く",
+            "英文と和訳を見て、空欄に入る英単語を書く",
+            None,
+        ),
+        M::Tmean => info(
+            m,
+            Write,
+            Some("C"),
+            "意味",
+            "書く",
+            "英文の太字の英単語の意味を日本語で書く",
+            None,
+        ),
+        M::Fmc => info(
+            m,
+            Test,
+            Some("A"),
+            "空欄",
+            "4択",
+            "英文の空欄に入る英単語を4つから選ぶ",
+            None,
+        ),
+        M::Fmcja => info(
+            m,
+            Test,
+            Some("B"),
+            "和訳",
+            "4択",
+            "英文と和訳を見て、空欄に入る英単語を4つから選ぶ",
+            None,
+        ),
+        M::Smc => info(
+            m,
+            Test,
+            Some("C"),
+            "意味",
+            "4択",
+            "英文の太字の英単語の意味を4つから選ぶ",
+            None,
+        ),
+        M::Flash => info(
+            m,
+            Practice,
+            None,
+            "カード",
+            "覚える",
+            "表の英単語を見て意味を思い出し、裏の意味と例文で確かめる",
+            Some("カード"),
+        ),
+        M::Ej => info(
+            m,
+            Practice,
+            None,
+            "英→日",
+            "4択",
+            "英単語を見て、意味を4つから選ぶ",
+            None,
+        ),
+        M::Je => info(
+            m,
+            Practice,
+            None,
+            "日→英",
+            "4択",
+            "意味を見て、英単語を4つから選ぶ",
+            None,
+        ),
+        M::Write => info(
+            m,
+            Legacy,
+            None,
+            "書き取り",
+            "書く",
+            "意味と例文を見て、英単語を書く",
+            Some("書き取り（前の形）"),
+        ),
+        M::Type => info(
+            m,
+            Legacy,
+            None,
+            "タイピング",
+            "打つ",
+            "意味を見て、英単語を打つ",
+            Some("タイピング（前の形）"),
+        ),
+        M::Fill => info(
+            m,
+            Legacy,
+            None,
+            "穴埋め",
+            "打つ",
+            "例文を見て、空欄に入る英単語を打つ",
+            Some("穴埋め（前の形）"),
+        ),
     }
 }
 
@@ -173,7 +292,10 @@ pub const PRACTICE_MODES: [VocabMode; 3] = [VocabMode::Flash, VocabMode::Ej, Voc
 
 /// 例文の中に対象の語がないと出せないモード
 pub fn needs_sentence(m: VocabMode) -> bool {
-    matches!(m, VocabMode::Fill | VocabMode::Fmc | VocabMode::Fmcja | VocabMode::Smc) || is_test_mode(m)
+    matches!(
+        m,
+        VocabMode::Fill | VocabMode::Fmc | VocabMode::Fmcja | VocabMode::Smc
+    ) || is_test_mode(m)
 }
 
 /// 4択の選択肢の向き

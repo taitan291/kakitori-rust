@@ -31,7 +31,10 @@ pub fn parse_date_ms(s: &str) -> Option<f64> {
         return Some(d.timestamp_millis() as f64);
     }
     if let Ok(d) = NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-        return Some(Utc.from_utc_datetime(&d.and_hms_opt(0, 0, 0)?).timestamp_millis() as f64);
+        return Some(
+            Utc.from_utc_datetime(&d.and_hms_opt(0, 0, 0)?)
+                .timestamp_millis() as f64,
+        );
     }
     for f in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M"] {
         if let Ok(d) = NaiveDateTime::parse_from_str(s, f) {
@@ -168,7 +171,10 @@ mod tests {
     fn iso() {
         assert_eq!(utc_iso(0.0), "1970-01-01T00:00:00.000Z");
         assert_eq!(utc_iso(1_765_000_000_123.0), "2025-12-06T05:46:40.123Z");
-        assert_eq!(parse_date_ms("2026-11-17T13:45:00+09:00"), Some(1_794_890_700_000.0));
+        assert_eq!(
+            parse_date_ms("2026-11-17T13:45:00+09:00"),
+            Some(1_794_890_700_000.0)
+        );
         assert_eq!(parse_date_ms("abc"), None);
     }
 }

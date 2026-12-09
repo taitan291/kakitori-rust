@@ -21,13 +21,26 @@ pub fn HomeScreen() -> impl IntoView {
     let q = questions();
     let h = history();
     let quiz = kanji_quiz();
-    let show_hint = RwSignal::new(is_ios() && !is_standalone() && read_local(INSTALL_HINT_KEY).as_deref() != Some("1"));
+    let show_hint = RwSignal::new(
+        is_ios() && !is_standalone() && read_local(INSTALL_HINT_KEY).as_deref() != Some("1"),
+    );
     let last_export = last_export_at(BackupKind::Kanji);
     // 選んでいるテストの中の復習リストの件数
-    let review_count = Memo::new(move |_| h.review.with(|r| q.list.with(|l| l.iter().filter(|x| r.contains(&x.id)).count())));
+    let review_count = Memo::new(move |_| {
+        h.review.with(|r| {
+            q.list
+                .with(|l| l.iter().filter(|x| r.contains(&x.id)).count())
+        })
+    });
     let breakdown = Memo::new(move |_| q.scope.with(|s| h.breakdown_in(s.as_ref())));
     let none = move || q.none_selected.get();
-    let count_in = move |rounds: &[i64]| q.all.with(|a| a.iter().filter(|x| rounds.contains(&(x.round as i64))).count());
+    let count_in = move |rounds: &[i64]| {
+        q.all.with(|a| {
+            a.iter()
+                .filter(|x| rounds.contains(&(x.round as i64)))
+                .count()
+        })
+    };
 
     view! {
         <div class="mx-auto max-w-2xl space-y-6 p-4 pt-[max(1rem,env(safe-area-inset-top))]">

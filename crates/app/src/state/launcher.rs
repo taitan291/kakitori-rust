@@ -29,9 +29,14 @@ pub struct Launcher {
     action: StoredValue<Option<Action>, LocalStorage>,
 }
 
-global!(pub fn launcher() -> Launcher {
-    Launcher { waiting: RwSignal::new(None), action: StoredValue::new_local(None) }
-});
+global!(
+    pub fn launcher() -> Launcher {
+        Launcher {
+            waiting: RwSignal::new(None),
+            action: StoredValue::new_local(None),
+        }
+    }
+);
 
 fn quiz_of(k: QuizKind) -> HwQuiz {
     match k {
@@ -55,7 +60,13 @@ impl Launcher {
     }
 
     /// 英単語のテストを始める
-    pub fn launch_vocab(self, paper: VocabPaper, range: VocabRange, review: bool, sheet: Option<SheetLayout>) {
+    pub fn launch_vocab(
+        self,
+        paper: VocabPaper,
+        range: VocabRange,
+        review: bool,
+        sheet: Option<SheetLayout>,
+    ) {
         if paper.numbers.is_empty() {
             return;
         }

@@ -88,7 +88,10 @@ pub struct QuestionRef {
 
 impl QuestionRef {
     pub fn of(q: &Question) -> Self {
-        QuestionRef { round: q.round as i64, number: q.number as i64 }
+        QuestionRef {
+            round: q.round as i64,
+            number: q.number as i64,
+        }
     }
 }
 

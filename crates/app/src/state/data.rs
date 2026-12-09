@@ -35,10 +35,16 @@ pub async fn fetch_data(path: &str) -> Result<Value, FetchError> {
     let res = JsFuture::from(window().fetch_with_str_and_init(path, &init))
         .await
         .map_err(|e| FetchError::Other(js_error_message(&e)))?;
-    let res: Response = res.dyn_into().map_err(|_| FetchError::Other("応答がありません".into()))?;
+    let res: Response = res
+        .dyn_into()
+        .map_err(|_| FetchError::Other("応答がありません".into()))?;
     if res.status() == 401 {
         let loc = window().location();
-        let next = format!("{}{}", loc.pathname().unwrap_or_default(), loc.hash().unwrap_or_default());
+        let next = format!(
+            "{}{}",
+            loc.pathname().unwrap_or_default(),
+            loc.hash().unwrap_or_default()
+        );
         let next = String::from(js_sys::encode_uri_component(&next));
         let _ = loc.set_href(&format!("/login?next={next}"));
         return Err(FetchError::Login);
@@ -46,8 +52,12 @@ pub async fn fetch_data(path: &str) -> Result<Value, FetchError> {
     if !res.ok() {
         return Err(FetchError::Other(format!("HTTP {}", res.status())));
     }
-    let json = res.json().map_err(|e| FetchError::Other(js_error_message(&e)))?;
-    let v = JsFuture::from(json).await.map_err(|e| FetchError::Other(js_error_message(&e)))?;
+    let json = res
+        .json()
+        .map_err(|e| FetchError::Other(js_error_message(&e)))?;
+    let v = JsFuture::from(json)
+        .await
+        .map_err(|e| FetchError::Other(js_error_message(&e)))?;
     to_json(&v).ok_or_else(|| FetchError::Other("JSON を読めません".into()))
 }
 

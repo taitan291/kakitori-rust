@@ -12,7 +12,16 @@ use std::path::Path;
 
 use crate::Fail;
 
-const PRECACHE_EXT: [&str; 8] = ["js", "wasm", "css", "html", "png", "svg", "webmanifest", "ico"];
+const PRECACHE_EXT: [&str; 8] = [
+    "js",
+    "wasm",
+    "css",
+    "html",
+    "png",
+    "svg",
+    "webmanifest",
+    "ico",
+];
 
 /// 中身の指紋（FNV-1a 64bit）。版の名前に使う
 pub fn fnv1a(bytes: &[u8], mut h: u64) -> u64 {
@@ -43,7 +52,12 @@ fn collect(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<
         if !PRECACHE_EXT.contains(&ext) || p.file_name().is_some_and(|n| n == "sw.js") {
             continue;
         }
-        let rel = p.strip_prefix(base)?.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/");
+        let rel = p
+            .strip_prefix(base)?
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+            .join("/");
         out.push((format!("/{rel}"), fs::read(&p)?));
     }
     Ok(())
@@ -59,10 +73,19 @@ pub fn write(dist: &Path) -> Result<(), Fail> {
         h = fnv1a(bytes, h);
     }
     let version = format!("{h:016x}");
-    let list = files.iter().map(|(u, _)| serde_json::to_string(u).unwrap_or_default()).collect::<Vec<_>>().join(",\n  ");
-    let js = TEMPLATE.replace("__VERSION__", &version).replace("__FILES__", &list);
+    let list = files
+        .iter()
+        .map(|(u, _)| serde_json::to_string(u).unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(",\n  ");
+    let js = TEMPLATE
+        .replace("__VERSION__", &version)
+        .replace("__FILES__", &list);
     fs::write(dist.join("sw.js"), js)?;
-    println!("sw.js: {} 個のファイルを最初にキャッシュします（版 {version}）", files.len());
+    println!(
+        "sw.js: {} 個のファイルを最初にキャッシュします（版 {version}）",
+        files.len()
+    );
     Ok(())
 }
 

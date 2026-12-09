@@ -36,7 +36,9 @@ fn find_pos_marks(s: &[char]) -> Vec<(usize, usize, String)> {
                 let p = s[i - 1];
                 is_js_space(p) || is_hiragana(p) || p == '）' || p == ')' || p == '】'
             };
-            let after_ok = s.get(i + 1).is_some_and(|n| is_js_space(*n) || *n == '（' || *n == '(');
+            let after_ok = s
+                .get(i + 1)
+                .is_some_and(|n| is_js_space(*n) || *n == '（' || *n == '(');
             if before_ok && after_ok {
                 out.push((i, i + 1, s[i].to_string()));
                 i += 1;
@@ -53,7 +55,8 @@ fn is_item_sep(c: char) -> bool {
 }
 
 fn has_cjk(s: &str) -> bool {
-    s.chars().any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}'))
+    s.chars()
+        .any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}'))
 }
 
 /// 訳を品詞ごとに分ける。品詞の印より前の日本語は品詞なし（""）にする
@@ -64,11 +67,17 @@ pub fn senses(ja: &str) -> Vec<Sense> {
         let items: Vec<String> = text
             .split(is_item_sep)
             .map(js_trim)
-            .filter(|s| s.chars().any(|c| !(is_js_space(c) || matches!(c, '~' | '〜' | '～' | '…'))))
+            .filter(|s| {
+                s.chars()
+                    .any(|c| !(is_js_space(c) || matches!(c, '~' | '〜' | '～' | '…')))
+            })
             .map(String::from)
             .collect();
         if !items.is_empty() {
-            out.push(Sense { pos: pos.to_string(), items });
+            out.push(Sense {
+                pos: pos.to_string(),
+                items,
+            });
         }
     };
     let mut pos = String::new();
@@ -94,7 +103,11 @@ pub fn meaning_items(ja: &str) -> Vec<String> {
 
 fn strip_marks(s: &str, also_full_stop: bool) -> String {
     s.chars()
-        .filter(|c| !(is_js_space(*c) || matches!(c, '~' | '〜' | '～' | '…') || (also_full_stop && matches!(c, '。' | '.'))))
+        .filter(|c| {
+            !(is_js_space(*c)
+                || matches!(c, '~' | '〜' | '～' | '…')
+                || (also_full_stop && matches!(c, '。' | '.')))
+        })
         .collect()
 }
 
@@ -155,7 +168,10 @@ pub fn item_variants(item: &str) -> Vec<String> {
     {
         out.push(remove_brackets(&alt, &[('(', ')')]));
     }
-    out.into_iter().map(|v| js_trim(&v).to_string()).filter(|v| !core_ja(v).is_empty()).collect()
+    out.into_iter()
+        .map(|v| js_trim(&v).to_string())
+        .filter(|v| !core_ja(v).is_empty())
+        .collect()
 }
 
 /// `([^\p{Hiragana}()~〜～]+)\(([^)~〜～]+)\)` の最初の一致を、かっこの中（など を含むならそのまま）にする
@@ -197,7 +213,11 @@ fn replace_alt(s: &str) -> Option<String> {
 /// 先頭のひらがなの続きを、そのあとにひらがな以外が続くときだけ除く
 fn strip_leading_hiragana(s: &str) -> String {
     let n = s.chars().take_while(|c| is_hiragana(*c)).count();
-    if n > 0 && s.chars().nth(n).is_some() { s.chars().skip(n).collect() } else { s.to_string() }
+    if n > 0 && s.chars().nth(n).is_some() {
+        s.chars().skip(n).collect()
+    } else {
+        s.to_string()
+    }
 }
 
 /// 例文の和訳から探すための、訳の語幹。前の「～に」「～を」と、送りがなを除く。
@@ -219,7 +239,11 @@ pub fn meaning_stem(v: &str) -> String {
 fn match_text(v: &str) -> String {
     let t = strip_marks(&nfkc(v), true);
     let s = strip_suffix_any(&t, &["する", "である", "だ"]);
-    if !pure_hiragana(&s) { strip_leading_hiragana(&s) } else { s }
+    if !pure_hiragana(&s) {
+        strip_leading_hiragana(&s)
+    } else {
+        s
+    }
 }
 
 /// 和訳の中の場所（文字の位置）
@@ -263,7 +287,10 @@ fn match_item(exja: &[char], item: &str) -> Option<(usize, Vec<Span>)> {
             if len + 1 < text.len() {
                 continue;
             }
-            spans.push(Span { start: i, length: len });
+            spans.push(Span {
+                start: i,
+                length: len,
+            });
             score = score.max(len * 2 + usize::from(len == text.len()));
         }
         if !spans.is_empty() && best.as_ref().is_none_or(|(b, _)| score > *b) {
@@ -280,15 +307,24 @@ fn find_context(ja: &str, exja: &str) -> (Vec<String>, Vec<Span>) {
     if items.len() < 2 {
         return (vec![], vec![]);
     }
-    let found: Vec<(&String, (usize, Vec<Span>))> =
-        items.iter().filter_map(|it| match_item(&exja, it).map(|m| (it, m))).collect();
+    let found: Vec<(&String, (usize, Vec<Span>))> = items
+        .iter()
+        .filter_map(|it| match_item(&exja, it).map(|m| (it, m)))
+        .collect();
     let top = found.iter().map(|(_, (s, _))| *s).max().unwrap_or(0);
-    let keep: Vec<&(&String, (usize, Vec<Span>))> = found.iter().filter(|(_, (s, _))| *s == top).collect();
+    let keep: Vec<&(&String, (usize, Vec<Span>))> =
+        found.iter().filter(|(_, (s, _))| *s == top).collect();
     // 「変数」と「変数の」のように、比べ方が同じ訳はいっしょに正解にする
     let cores: HashSet<String> = keep.iter().map(|(it, _)| core_ja(it)).collect();
-    let items_out =
-        items.iter().filter(|it| keep.iter().any(|(k, _)| *k == *it) || cores.contains(&core_ja(it))).cloned().collect();
-    let spans = keep.iter().flat_map(|(_, (_, sp))| sp.iter().copied()).collect();
+    let items_out = items
+        .iter()
+        .filter(|it| keep.iter().any(|(k, _)| *k == *it) || cores.contains(&core_ja(it)))
+        .cloned()
+        .collect();
+    let spans = keep
+        .iter()
+        .flat_map(|(_, (_, sp))| sp.iter().copied())
+        .collect();
     (items_out, spans)
 }
 
@@ -311,7 +347,17 @@ pub fn context_label(ja: &str, exja: &str, sep: &str) -> Option<String> {
             None => by_core.push((k, it)),
         }
     }
-    if by_core.is_empty() { None } else { Some(by_core.into_iter().map(|(_, v)| v).collect::<Vec<_>>().join(sep)) }
+    if by_core.is_empty() {
+        None
+    } else {
+        Some(
+            by_core
+                .into_iter()
+                .map(|(_, v)| v)
+                .collect::<Vec<_>>()
+                .join(sep),
+        )
+    }
 }
 
 /// C（意味）の、キーボードで打った答えの自動の○×。

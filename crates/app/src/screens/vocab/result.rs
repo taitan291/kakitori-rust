@@ -24,13 +24,29 @@ fn run(r: &VocabResult, mode: VocabMode, list: Vec<Word>, review: bool) {
         return;
     }
     let range = r.range.clone();
-    let tm = if mode == VocabMode::Write { Some(TestMode::Kind(TestKind::Tfill)) } else { TestMode::of(mode) };
+    let tm = if mode == VocabMode::Write {
+        Some(TestMode::Kind(TestKind::Tfill))
+    } else {
+        TestMode::of(mode)
+    };
     if let Some(tm) = tm {
         let w = words();
         let range_words = w.in_range(range.from, range.to);
-        let paper = w.list.with_untracked(|all| build_paper(tm, &shuffle(&list, &mut MathRandom), &range_words, all, &mut MathRandom));
+        let paper = w.list.with_untracked(|all| {
+            build_paper(
+                tm,
+                &shuffle(&list, &mut MathRandom),
+                &range_words,
+                all,
+                &mut MathRandom,
+            )
+        });
         spawn(async move {
-            let sheet = if tm == TestMode::Exam { Some(make_sheet(&paper, &range_subtitle(&range)).await) } else { None };
+            let sheet = if tm == TestMode::Exam {
+                Some(make_sheet(&paper, &range_subtitle(&range)).await)
+            } else {
+                None
+            };
             launcher().launch_vocab(paper, range, review, sheet);
         });
     } else {
@@ -47,13 +63,24 @@ pub fn ResultScreen() -> impl IntoView {
     let title = Signal::derive(move || {
         result.with(|r| {
             r.as_ref()
-                .map(|r| format!("{}・{}〜{}{}", mode_info(r.mode).title, r.range.from, r.range.to, if r.review { "・復習" } else { "" }))
+                .map(|r| {
+                    format!(
+                        "{}・{}〜{}{}",
+                        mode_info(r.mode).title,
+                        r.range.from,
+                        r.range.to,
+                        if r.review { "・復習" } else { "" }
+                    )
+                })
                 .unwrap_or_default()
         })
     });
     let wrong_words = Memo::new(move |_| {
         result.with(|r| {
-            let mut v: Vec<Word> = r.as_ref().map(|r| r.wrong.iter().filter_map(|n| words().get_n(*n)).collect()).unwrap_or_default();
+            let mut v: Vec<Word> = r
+                .as_ref()
+                .map(|r| r.wrong.iter().filter_map(|n| words().get_n(*n)).collect())
+                .unwrap_or_default();
             v.sort_by_key(|w| w.n);
             v
         })
@@ -67,26 +94,42 @@ pub fn ResultScreen() -> impl IntoView {
 
     // 間違えた単語だけで、同じモードをもう一度
     let retry = move || {
-        let Some(r) = result.get_untracked() else { return };
+        let Some(r) = result.get_untracked() else {
+            return;
+        };
         run(&r, r.mode, wrong_words.get_untracked(), r.review);
     };
     // 同じ範囲・同じ設定で続けてやる
     let again = move || {
-        let Some(r) = result.get_untracked() else { return };
-        let mode = if r.mode == VocabMode::Write { VocabMode::Tfill } else { r.mode };
+        let Some(r) = result.get_untracked() else {
+            return;
+        };
+        let mode = if r.mode == VocabMode::Write {
+            VocabMode::Tfill
+        } else {
+            r.mode
+        };
         let w = words();
         let range_words = w.in_range(r.range.from, r.range.to);
-        let list = vocab_history().review.with_untracked(|rl| candidate_words(&range_words, mode, r.review.then_some(rl)));
+        let list = vocab_history()
+            .review
+            .with_untracked(|rl| candidate_words(&range_words, mode, r.review.then_some(rl)));
         let count = vocab_settings().with_untracked(|s| s.count);
         if let Some(tm) = TestMode::of(mode) {
             if list.is_empty() {
                 return;
             }
-            let paper = w.list.with_untracked(|all| make_paper(tm, &list, count, &range_words, all));
+            let paper = w
+                .list
+                .with_untracked(|all| make_paper(tm, &list, count, &range_words, all));
             let range = r.range.clone();
             let review = r.review;
             spawn(async move {
-                let sheet = if tm == TestMode::Exam { Some(make_sheet(&paper, &range_subtitle(&range)).await) } else { None };
+                let sheet = if tm == TestMode::Exam {
+                    Some(make_sheet(&paper, &range_subtitle(&range)).await)
+                } else {
+                    None
+                };
                 launcher().launch_vocab(paper, range, review, sheet);
             });
         } else {

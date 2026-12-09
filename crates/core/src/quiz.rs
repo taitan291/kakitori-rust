@@ -83,17 +83,28 @@ impl QuizState {
 
     /// i 問目の答え合わせをしたか（1問ずつ採点する回だけ true になる）
     pub fn is_revealed(&self, i: usize) -> bool {
-        self.revealed.as_ref().and_then(|r| r.get(i)).copied().unwrap_or(false)
+        self.revealed
+            .as_ref()
+            .and_then(|r| r.get(i))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// i 問目に「分からない」を押したか
     pub fn is_gave_up(&self, i: usize) -> bool {
-        self.gave_up.as_ref().and_then(|r| r.get(i)).copied().unwrap_or(false)
+        self.gave_up
+            .as_ref()
+            .and_then(|r| r.get(i))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// 1問ずつ採点する回で、解答中に行ける一番先の位置
     pub fn frontier(&self) -> usize {
-        self.grades.iter().position(Option::is_none).unwrap_or(self.len().saturating_sub(1))
+        self.grades
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(self.len().saturating_sub(1))
     }
 
     /// 「分からない」。解答中に押すと、その問題を×で決め、正しい答えを見せる
@@ -106,7 +117,10 @@ impl QuizState {
             return self.clone();
         }
         let mut next = self.clone();
-        let mut gave_up = self.gave_up.clone().unwrap_or_else(|| vec![false; self.len()]);
+        let mut gave_up = self
+            .gave_up
+            .clone()
+            .unwrap_or_else(|| vec![false; self.len()]);
         gave_up[index] = true;
         next.gave_up = Some(gave_up);
         next.grades[index] = Some(false);
@@ -126,12 +140,17 @@ impl QuizState {
             self.len().saturating_sub(1)
         };
         let i = index.clamp(0, last as isize) as usize;
-        QuizState { index: i, ..self.clone() }
+        QuizState {
+            index: i,
+            ..self.clone()
+        }
     }
 
     /// 1問ずつ採点する回で、i 問目の答え合わせをする
     pub fn reveal(&self, index: usize) -> QuizState {
-        let Some(r) = &self.revealed else { return self.clone() };
+        let Some(r) = &self.revealed else {
+            return self.clone();
+        };
         if self.phase != QuizPhase::Answering || index >= r.len() || index > self.frontier() {
             return self.clone();
         }
@@ -146,7 +165,11 @@ impl QuizState {
             return self.clone();
         }
         let first = self.grades.iter().position(Option::is_none).unwrap_or(0);
-        QuizState { phase: QuizPhase::Grading, index: first, ..self.clone() }
+        QuizState {
+            phase: QuizPhase::Grading,
+            index: first,
+            ..self.clone()
+        }
     }
 
     /// ○× を付ける（付け直しもできる）
@@ -154,7 +177,8 @@ impl QuizState {
         if index >= self.grades.len() || self.is_gave_up(index) {
             return self.clone();
         }
-        let ok = self.phase == QuizPhase::Grading || (self.phase == QuizPhase::Answering && self.is_revealed(index));
+        let ok = self.phase == QuizPhase::Grading
+            || (self.phase == QuizPhase::Answering && self.is_revealed(index));
         if !ok {
             return self.clone();
         }
@@ -173,7 +197,11 @@ impl QuizState {
     }
 
     /// 採点を確定する。全問に ○× が付いていなければ None
-    pub fn confirm(&self, answered_at: &str, mut make_id: impl FnMut() -> String) -> Option<ConfirmResult> {
+    pub fn confirm(
+        &self,
+        answered_at: &str,
+        mut make_id: impl FnMut() -> String,
+    ) -> Option<ConfirmResult> {
         if !self.can_confirm() {
             return None;
         }
@@ -200,7 +228,14 @@ impl QuizState {
             range: self.range.clone(),
             extra: Map::new(),
         };
-        Some(ConfirmResult { state: QuizState { phase: QuizPhase::Confirmed, ..self.clone() }, session, attempts })
+        Some(ConfirmResult {
+            state: QuizState {
+                phase: QuizPhase::Confirmed,
+                ..self.clone()
+            },
+            session,
+            attempts,
+        })
     }
 
     /// × だった問題（「間違えた問題だけもう一度」用。仕様書 6.2）
@@ -222,5 +257,10 @@ pub struct ConfirmResult {
 
 /// 未記入の問題の位置
 pub fn blank_indices(has_ink: &[bool]) -> Vec<usize> {
-    has_ink.iter().enumerate().filter(|(_, b)| !**b).map(|(i, _)| i).collect()
+    has_ink
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| !**b)
+        .map(|(i, _)| i)
+        .collect()
 }

@@ -45,7 +45,11 @@ pub fn ListScreen() -> impl IntoView {
     let h = vocab_history();
     let selection = untrack(move || w.selected());
     // 表示するもの: "" はホームの範囲、テストIDならそのテストの回ごと
-    let view_id = RwSignal::new(if selection.tests.len() == 1 { selection.tests[0].info.id.clone() } else { String::new() });
+    let view_id = RwSignal::new(if selection.tests.len() == 1 {
+        selection.tests[0].info.id.clone()
+    } else {
+        String::new()
+    });
     // ホームで定期テストを選んでいるときの、選んだ小テスト
     let picks = vocab_settings().with_untracked(|s| s.picks.clone());
     let view_test = Memo::new(move |_| {
@@ -58,14 +62,30 @@ pub fn ListScreen() -> impl IntoView {
     let revealed = RwSignal::new(HashSet::<i64>::new());
 
     let records = Memo::new(move |_| {
-        h.attempts.with(|a| w.list.with(|l| stats_by_word(a, l).into_iter().map(|s| (s.n, s)).collect::<HashMap<i64, WordStats>>()))
+        h.attempts.with(|a| {
+            w.list.with(|l| {
+                stats_by_word(a, l)
+                    .into_iter()
+                    .map(|s| (s.n, s))
+                    .collect::<HashMap<i64, WordStats>>()
+            })
+        })
     });
     let searching = Memo::new(move |_| !query.with(|q| q.trim().is_empty()));
     let sel = StoredValue::new(selection);
     let groups = Memo::new(move |_| -> Vec<Group> {
         if searching.get() {
             let q = query.get();
-            return vec![Group { title: None, sub: String::new(), words: w.list.with(|l| l.iter().filter(|x| matches_word(Some(x), &q)).cloned().collect()) }];
+            return vec![Group {
+                title: None,
+                sub: String::new(),
+                words: w.list.with(|l| {
+                    l.iter()
+                        .filter(|x| matches_word(Some(x), &q))
+                        .cloned()
+                        .collect()
+                }),
+            }];
         }
         if let Some(t) = view_test.get() {
             return t
@@ -92,17 +112,32 @@ pub fn ListScreen() -> impl IntoView {
                             .iter()
                             .filter(move |q| on.as_ref().is_none_or(|on| on.contains(&q.name)))
                             .map(move |q| Group {
-                                title: Some(format!("{} {}", test_label(&t.info), quiz_label(&q.name, q.date.as_deref()))),
+                                title: Some(format!(
+                                    "{} {}",
+                                    test_label(&t.info),
+                                    quiz_label(&q.name, q.date.as_deref())
+                                )),
                                 sub: format_word_list(&q.words),
                                 words: w.in_test(t, Some(std::slice::from_ref(&q.name))),
                             })
                     })
                     .collect();
             }
-            vec![Group { title: None, sub: String::new(), words: s.words.clone() }]
+            vec![Group {
+                title: None,
+                sub: String::new(),
+                words: s.words.clone(),
+            }]
         })
     });
-    let count = Memo::new(move |_| groups.with(|gs| gs.iter().flat_map(|g| g.words.iter().map(|w| w.n)).collect::<HashSet<_>>().len()));
+    let count = Memo::new(move |_| {
+        groups.with(|gs| {
+            gs.iter()
+                .flat_map(|g| g.words.iter().map(|w| w.n))
+                .collect::<HashSet<_>>()
+                .len()
+        })
+    });
     // 表示中の単語（小テストにできるもの）
     let exam_words = Memo::new(move |_| {
         groups.with(|gs| {
@@ -114,7 +149,10 @@ pub fn ListScreen() -> impl IntoView {
                     (order, x.clone())
                 });
             }
-            let mut v: Vec<(usize, Word)> = m.into_values().filter(|(_, x)| blank_info(x).is_some()).collect();
+            let mut v: Vec<(usize, Word)> = m
+                .into_values()
+                .filter(|(_, x)| blank_info(x).is_some())
+                .collect();
             v.sort_by_key(|(o, _)| *o);
             v.into_iter().map(|(_, x)| x).collect::<Vec<Word>>()
         })
@@ -127,9 +165,20 @@ pub fn ListScreen() -> impl IntoView {
             return;
         }
         let (range_words, label) = sel.with_value(|s| (s.words.clone(), s.label.clone()));
-        let paper = w.list.with_untracked(|all| build_paper(TestMode::Exam, &shuffle(&ws, &mut MathRandom), &range_words, all, &mut MathRandom));
+        let paper = w.list.with_untracked(|all| {
+            build_paper(
+                TestMode::Exam,
+                &shuffle(&ws, &mut MathRandom),
+                &range_words,
+                all,
+                &mut MathRandom,
+            )
+        });
         let ns: Vec<i64> = ws.iter().map(|x| x.n).collect();
-        let range = VocabRange { from: *ns.iter().min().unwrap_or(&0), to: *ns.iter().max().unwrap_or(&0) };
+        let range = VocabRange {
+            from: *ns.iter().min().unwrap_or(&0),
+            to: *ns.iter().max().unwrap_or(&0),
+        };
         spawn(async move {
             let sheet = make_sheet(&paper, &label).await;
             launcher().launch_vocab(paper, range, false, Some(sheet));
@@ -144,9 +193,11 @@ pub fn ListScreen() -> impl IntoView {
     let row = move |x: Word| {
         let n = x.n;
         let hidden = move || hide.get() != Hide::None && !revealed.with(|r| r.contains(&n));
-        let reveal = move || revealed.update(|r| {
-            r.insert(n);
-        });
+        let reveal = move || {
+            revealed.update(|r| {
+                r.insert(n);
+            })
+        };
         let id = x.id();
         let (en, ipa, ja, ex) = (x.en.clone(), x.ipa.clone(), x.ja.clone(), x.ex.clone());
         let x2 = x.clone();

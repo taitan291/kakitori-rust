@@ -1,0 +1,16 @@
+[package]
+name = "kakitori-auth"
+description = "ログイン（パスワードだけ・署名つき Cookie）。Cloudflare Pages Functions から WebAssembly で呼ぶ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+hmac = "0.12"
+sha2 = { version = "0.10", default-features = false }

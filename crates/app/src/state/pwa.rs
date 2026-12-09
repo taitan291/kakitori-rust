@@ -16,9 +16,14 @@ pub struct Pwa {
     reg: StoredValue<Option<ServiceWorkerRegistration>, LocalStorage>,
 }
 
-global!(pub fn pwa() -> Pwa {
-    Pwa { need_refresh: RwSignal::new(false), reg: StoredValue::new_local(None) }
-});
+global!(
+    pub fn pwa() -> Pwa {
+        Pwa {
+            need_refresh: RwSignal::new(false),
+            reg: StoredValue::new_local(None),
+        }
+    }
+);
 
 fn container() -> Option<ServiceWorkerContainer> {
     let nav = window().navigator();
@@ -36,7 +41,9 @@ impl Pwa {
         }
         let Some(c) = container() else { return };
         super::spawn(async move {
-            let Ok(reg) = JsFuture::from(c.register("/sw.js")).await else { return };
+            let Ok(reg) = JsFuture::from(c.register("/sw.js")).await else {
+                return;
+            };
             let reg: ServiceWorkerRegistration = reg.unchecked_into();
             self.reg.set_value(Some(reg.clone()));
             let has_controller = || container().and_then(|c| c.controller()).is_some();
@@ -72,7 +79,9 @@ impl Pwa {
         let reload = Closure::<dyn FnMut()>::new(|| crate::dom::reload());
         c.set_oncontrollerchange(Some(reload.as_ref().unchecked_ref()));
         reload.forget();
-        let waiting = self.reg.with_value(|r| r.as_ref().and_then(|r| r.waiting()));
+        let waiting = self
+            .reg
+            .with_value(|r| r.as_ref().and_then(|r| r.waiting()));
         match waiting {
             Some(sw) => {
                 let msg = js_sys::Object::new();

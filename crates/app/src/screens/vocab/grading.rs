@@ -25,10 +25,21 @@ use crate::state::vocab::words;
 pub fn GradingScreen() -> impl IntoView {
     let quiz = vocab_quiz();
     let index = Memo::new(move |_| quiz.index());
-    let word = Memo::new(move |_| quiz.question_id(index.get()).and_then(|id| words().get(&id)));
+    let word = Memo::new(move |_| {
+        quiz.question_id(index.get())
+            .and_then(|id| words().get(&id))
+    });
     let kind = Memo::new(move |_| quiz.kind_at_tracked(index.get()));
     let choice_words = Memo::new(move |_| {
-        quiz.choices.with(|c| c.get(index.get()).map(|ns| ns.iter().filter_map(|n| words().get_n(*n)).collect::<Vec<Word>>()).unwrap_or_default())
+        quiz.choices.with(|c| {
+            c.get(index.get())
+                .map(|ns| {
+                    ns.iter()
+                        .filter_map(|n| words().get_n(*n))
+                        .collect::<Vec<Word>>()
+                })
+                .unwrap_or_default()
+        })
     });
     let node = NodeRef::<html::Div>::new();
     let (bw, bh) = use_box(node);
@@ -43,7 +54,10 @@ pub fn GradingScreen() -> impl IntoView {
     });
     let crop_width = Signal::derive(move || {
         crop_rect.with(|r| match r {
-            Some(r) => bw.get().min(900.0).min((bw.get() * 0.7).max(bh.get() * 0.85 / (r.h / r.w))),
+            Some(r) => bw
+                .get()
+                .min(900.0)
+                .min((bw.get() * 0.7).max(bh.get() * 0.85 / (r.h / r.w))),
             None => 0.0,
         })
     });
@@ -52,14 +66,33 @@ pub fn GradingScreen() -> impl IntoView {
     let menu_open = RwSignal::new(false);
     let pdf_error = RwSignal::new(String::new());
     let sheet_answers = Memo::new(move |_| {
-        let ids = quiz.quiz.with(|q| q.as_ref().map(|q| q.question_ids.clone()).unwrap_or_default());
-        ids.iter().enumerate().map(|(i, id)| words().get(id).map(|w| sheet_answer_text(&w, quiz.kind_at_tracked(i))).unwrap_or_default()).collect::<Vec<_>>()
+        let ids = quiz.quiz.with(|q| {
+            q.as_ref()
+                .map(|q| q.question_ids.clone())
+                .unwrap_or_default()
+        });
+        ids.iter()
+            .enumerate()
+            .map(|(i, id)| {
+                words()
+                    .get(id)
+                    .map(|w| sheet_answer_text(&w, quiz.kind_at_tracked(i)))
+                    .unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
     });
-    let ink_width = Signal::derive(move || bw.get().min(bh.get() * 0.9 / ENGLISH_ASPECT).min(900.0).max(200.0));
+    let ink_width = Signal::derive(move || {
+        bw.get()
+            .min(bh.get() * 0.9 / ENGLISH_ASPECT)
+            .min(900.0)
+            .max(200.0)
+    });
     let whole_width = Signal::derive(move || (bw.get() - 16.0).max(200.0));
 
     let download = move |with_ink: bool| {
-        let Some(layout) = sheet.get_untracked() else { return };
+        let Some(layout) = sheet.get_untracked() else {
+            return;
+        };
         if pdf_busy.get_untracked() {
             return;
         }
@@ -70,7 +103,14 @@ pub fn GradingScreen() -> impl IntoView {
         let ink = with_ink.then(|| quiz.page_ink.get_untracked());
         spawn(async move {
             match sheet_pdf(&layout, Some(&answers), ink.as_deref()).await {
-                Ok(bytes) => download_pdf(&bytes, if with_ink { SheetFileKind::WrittenAnswers } else { SheetFileKind::Answers }),
+                Ok(bytes) => download_pdf(
+                    &bytes,
+                    if with_ink {
+                        SheetFileKind::WrittenAnswers
+                    } else {
+                        SheetFileKind::Answers
+                    },
+                ),
                 Err(e) => pdf_error.set(format!("PDF を作れませんでした: {e}")),
             }
             pdf_busy.set(false);

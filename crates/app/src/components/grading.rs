@@ -40,7 +40,10 @@ pub fn GradingFrame(
 ) -> impl IntoView {
     let index = Memo::new(move |_| quiz.index());
     let total = Memo::new(move |_| quiz.len());
-    let grades = Memo::new(move |_| quiz.quiz.with(|q| q.as_ref().map(|q| q.grades.clone()).unwrap_or_default()));
+    let grades = Memo::new(move |_| {
+        quiz.quiz
+            .with(|q| q.as_ref().map(|q| q.grades.clone()).unwrap_or_default())
+    });
     let current = Memo::new(move |_| grades.with(|g| g.get(index.get()).copied().flatten()));
     // 「分からない」を押した問題（×で決まり、付け直せない）
     let locked = Memo::new(move |_| quiz.gave_up_at(index.get()));
@@ -50,9 +53,19 @@ pub fn GradingFrame(
         if !step || peek {
             return t.saturating_sub(1);
         }
-        grades.with(|g| g.iter().position(Option::is_none).unwrap_or(t.saturating_sub(1)))
+        grades.with(|g| {
+            g.iter()
+                .position(Option::is_none)
+                .unwrap_or(t.saturating_sub(1))
+        })
     });
-    let can_finish = Memo::new(move |_| if step { quiz.all_graded() } else { quiz.can_confirm() });
+    let can_finish = Memo::new(move |_| {
+        if step {
+            quiz.all_graded()
+        } else {
+            quiz.can_confirm()
+        }
+    });
     let saving = RwSignal::new(false);
     let error = RwSignal::new(String::new());
 
@@ -78,7 +91,11 @@ pub fn GradingFrame(
         saving.set(true);
         error.set(String::new());
         spawn(async move {
-            let ok = if step { quiz.confirm_each().await } else { quiz.confirm().await };
+            let ok = if step {
+                quiz.confirm_each().await
+            } else {
+                quiz.confirm().await
+            };
             if ok {
                 router::go(confirmed_route, false);
             } else {

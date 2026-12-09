@@ -129,10 +129,16 @@ pub fn compute_review_sorted<T: AnswerRecord>(sorted: &[&T], graduate_streak: us
         if !a.correct() {
             let w = wrongs.entry(qid).or_insert(0);
             *w += 1;
-            list.set(ReviewEntry { question_id: qid.to_string(), streak: 0, wrong_count: *w });
+            list.set(ReviewEntry {
+                question_id: qid.to_string(),
+                streak: 0,
+                wrong_count: *w,
+            });
             continue;
         }
-        let Some(entry) = list.get(qid).cloned() else { continue };
+        let Some(entry) = list.get(qid).cloned() else {
+            continue;
+        };
         let streak = entry.streak + 1;
         if streak >= graduate_streak {
             list.delete(qid);

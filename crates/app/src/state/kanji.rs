@@ -6,7 +6,8 @@ use kakitori_core::backup::MergePlan;
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
 use kakitori_core::kanji::questions::parse_questions;
 use kakitori_core::kanji::stats::{
-    OverallStats, QuestionStats, RoundStats, overall_stats, stats_by_question, stats_by_round, weak_questions,
+    OverallStats, QuestionStats, RoundStats, overall_stats, stats_by_question, stats_by_round,
+    weak_questions,
 };
 use kakitori_core::review::{ReviewList, compute_review, review_breakdown};
 use kakitori_core::settings::{KANJI_TEST_KEY, kanji_tests_to_string, parse_kanji_tests};
@@ -43,44 +44,64 @@ pub struct Questions {
     pub by_id: Memo<HashMap<String, Question>>,
 }
 
-global!(pub fn questions() -> Questions {
-    let all = RwSignal::new(Vec::<Question>::new());
-    let tests = RwSignal::new(Vec::<KanjiTest>::new());
-    let test_ids = RwSignal::new(parse_kanji_tests(read_local(KANJI_TEST_KEY).as_deref()));
-    let selected_tests = Memo::new(move |_| {
-        let ids = test_ids.get()?;
-        if ids.is_empty() {
-            return Some(Vec::new());
+global!(
+    pub fn questions() -> Questions {
+        let all = RwSignal::new(Vec::<Question>::new());
+        let tests = RwSignal::new(Vec::<KanjiTest>::new());
+        let test_ids = RwSignal::new(parse_kanji_tests(read_local(KANJI_TEST_KEY).as_deref()));
+        let selected_tests = Memo::new(move |_| {
+            let ids = test_ids.get()?;
+            if ids.is_empty() {
+                return Some(Vec::new());
+            }
+            tests.with(|ts| {
+                let picked: Vec<KanjiTest> = ts
+                    .iter()
+                    .filter(|t| ids.contains(&t.info.id))
+                    .cloned()
+                    .collect();
+                if picked.is_empty() || picked.len() == ts.len() {
+                    None
+                } else {
+                    Some(picked)
+                }
+            })
+        });
+        let none_selected =
+            Memo::new(move |_| selected_tests.with(|s| s.as_ref().is_some_and(Vec::is_empty)));
+        let list = Memo::new(move |_| match selected_tests.get() {
+            None => all.get(),
+            Some(ts) => {
+                let rounds: HashSet<i64> =
+                    ts.iter().flat_map(|t| t.rounds.iter().copied()).collect();
+                all.with(|a| {
+                    a.iter()
+                        .filter(|q| rounds.contains(&(q.round as i64)))
+                        .cloned()
+                        .collect()
+                })
+            }
+        });
+        let scope = Memo::new(move |_| {
+            selected_tests
+                .with(|s| s.is_some())
+                .then(|| list.with(|l| l.iter().map(|q| q.id.clone()).collect()))
+        });
+        let by_id =
+            Memo::new(move |_| all.with(|a| a.iter().map(|q| (q.id.clone(), q.clone())).collect()));
+        Questions {
+            status: RwSignal::new(LoadStatus::Idle),
+            all,
+            tests,
+            test_ids,
+            selected_tests,
+            none_selected,
+            list,
+            scope,
+            by_id,
         }
-        tests.with(|ts| {
-            let picked: Vec<KanjiTest> = ts.iter().filter(|t| ids.contains(&t.info.id)).cloned().collect();
-            if picked.is_empty() || picked.len() == ts.len() { None } else { Some(picked) }
-        })
-    });
-    let none_selected = Memo::new(move |_| selected_tests.with(|s| s.as_ref().is_some_and(Vec::is_empty)));
-    let list = Memo::new(move |_| match selected_tests.get() {
-        None => all.get(),
-        Some(ts) => {
-            let rounds: HashSet<i64> = ts.iter().flat_map(|t| t.rounds.iter().copied()).collect();
-            all.with(|a| a.iter().filter(|q| rounds.contains(&(q.round as i64))).cloned().collect())
-        }
-    });
-    let scope = Memo::new(move |_| {
-        selected_tests.with(|s| s.is_some()).then(|| list.with(|l| l.iter().map(|q| q.id.clone()).collect()))
-    });
-    let by_id = Memo::new(move |_| all.with(|a| a.iter().map(|q| (q.id.clone(), q.clone())).collect()));
-    Questions {
-        status: RwSignal::new(LoadStatus::Idle),
-        all,
-        tests,
-        test_ids,
-        selected_tests,
-        none_selected,
-        list,
-        scope,
-        by_id,
     }
-});
+);
 
 impl Questions {
     pub async fn load(self) {
@@ -108,13 +129,20 @@ impl Questions {
 
     /// そのテストを選んでいるか（「すべて」のときはどれも選んでいる）
     pub fn is_selected(self, id: &str) -> bool {
-        self.selected_tests.with(|s| s.as_ref().is_none_or(|ts| ts.iter().any(|t| t.info.id == id)))
+        self.selected_tests.with(|s| {
+            s.as_ref()
+                .is_none_or(|ts| ts.iter().any(|t| t.info.id == id))
+        })
     }
 
     /// テストを選ぶ（None は「すべてのテスト」、空は「1つも選ばない」）
     pub fn select_tests(self, ids: Option<Vec<String>>) {
         let known: Option<Vec<String>> = ids.map(|ids| {
-            self.tests.with_untracked(|ts| ids.into_iter().filter(|id| ts.iter().any(|t| &t.info.id == id)).collect())
+            self.tests.with_untracked(|ts| {
+                ids.into_iter()
+                    .filter(|id| ts.iter().any(|t| &t.info.id == id))
+                    .collect()
+            })
         });
         let total = self.tests.with_untracked(Vec::len);
         let v = match known {
@@ -174,12 +202,20 @@ pub struct KanjiHistory {
     pub breakdown: Memo<Vec<usize>>,
 }
 
-global!(pub fn history() -> KanjiHistory {
-    let attempts = RwSignal::new(Vec::<Attempt>::new());
-    let review = Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK)));
-    let breakdown = Memo::new(move |_| review.with(|r| review_breakdown(r, GRADUATE_STREAK)));
-    KanjiHistory { loaded: RwSignal::new(false), attempts, sessions: RwSignal::new(Vec::new()), review, breakdown }
-});
+global!(
+    pub fn history() -> KanjiHistory {
+        let attempts = RwSignal::new(Vec::<Attempt>::new());
+        let review = Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK)));
+        let breakdown = Memo::new(move |_| review.with(|r| review_breakdown(r, GRADUATE_STREAK)));
+        KanjiHistory {
+            loaded: RwSignal::new(false),
+            attempts,
+            sessions: RwSignal::new(Vec::new()),
+            review,
+            breakdown,
+        }
+    }
+);
 
 impl KanjiHistory {
     /// 統計。scope を渡すと、その問題の記録だけで計算する（テストを選んでいるとき。仕様書 9.6）
@@ -188,14 +224,23 @@ impl KanjiHistory {
             let filtered: Vec<Attempt>;
             let attempts: &[Attempt] = match scope {
                 Some(s) => {
-                    filtered = all.iter().filter(|a| s.contains(&a.question_id)).cloned().collect();
+                    filtered = all
+                        .iter()
+                        .filter(|a| s.contains(&a.question_id))
+                        .cloned()
+                        .collect();
                     &filtered
                 }
                 None => all,
             };
             let by_question = stats_by_question(attempts, questions);
             let weak = weak_questions(&by_question, WEAK_MIN_ATTEMPTS);
-            KanjiStats { by_round: stats_by_round(attempts), overall: overall_stats(attempts), weak, by_question }
+            KanjiStats {
+                by_round: stats_by_round(attempts),
+                overall: overall_stats(attempts),
+                weak,
+                by_question,
+            }
         })
     }
 
@@ -203,7 +248,9 @@ impl KanjiHistory {
     pub fn breakdown_in(self, scope: Option<&HashSet<String>>) -> Vec<usize> {
         match scope {
             None => self.breakdown.get(),
-            Some(s) => self.review.with(|r| review_breakdown(&r.filtered(|id| s.contains(id)), GRADUATE_STREAK)),
+            Some(s) => self
+                .review
+                .with(|r| review_breakdown(&r.filtered(|id| s.contains(id)), GRADUATE_STREAK)),
         }
     }
 
@@ -218,8 +265,10 @@ impl KanjiHistory {
     /// JSONの統合（仕様書 7.4）。plan_merge で重複を除いたものだけを足す
     pub async fn merge(self, plan: &MergePlan<Session, Attempt>) -> Result<(), String> {
         repos::add_kanji_records(&plan.new_sessions, &plan.new_attempts).await?;
-        self.attempts.update(|a| a.extend(plan.new_attempts.iter().cloned()));
-        self.sessions.update(|s| s.extend(plan.new_sessions.iter().cloned()));
+        self.attempts
+            .update(|a| a.extend(plan.new_attempts.iter().cloned()));
+        self.sessions
+            .update(|s| s.extend(plan.new_sessions.iter().cloned()));
         Ok(())
     }
 
@@ -267,6 +316,8 @@ pub struct PracticePlan {
     pub retry: Retry,
 }
 
-global!(pub fn practice_plan() -> RwSignal<Option<PracticePlan>> {
-    RwSignal::new(None)
-});
+global!(
+    pub fn practice_plan() -> RwSignal<Option<PracticePlan>> {
+        RwSignal::new(None)
+    }
+);

@@ -48,7 +48,10 @@ const TEXT_FIELDS: [&str; 4] = ["en", "ja", "ex", "exja"];
 pub fn parse_words(raw: &Value) -> ParseWordsResult {
     let mut errors = Vec::new();
     let Some(list) = raw.as_array() else {
-        return ParseWordsResult { words: vec![], errors: vec!["英単語のデータが配列ではありません".into()] };
+        return ParseWordsResult {
+            words: vec![],
+            errors: vec!["英単語のデータが配列ではありません".into()],
+        };
     };
     let mut seen = HashSet::new();
     let mut words = Vec::new();
@@ -68,7 +71,12 @@ pub fn parse_words(raw: &Value) -> ParseWordsResult {
             errors.push(format!("番号 {n} が重複しています"));
             continue;
         }
-        let text = |k: &str| o.get(k).and_then(Value::as_str).map(js_trim).filter(|s| !s.is_empty());
+        let text = |k: &str| {
+            o.get(k)
+                .and_then(Value::as_str)
+                .map(js_trim)
+                .filter(|s| !s.is_empty())
+        };
         if let Some(bad) = TEXT_FIELDS.iter().find(|k| text(k).is_none()) {
             errors.push(format!("番号 {n}: {bad} がありません"));
             continue;
@@ -119,13 +127,22 @@ pub fn split_meaning(ja: &str) -> Vec<MeaningPart> {
         let after = &rest[i + '【'.len_utf8()..];
         let Some(j) = after.find('】') else { break };
         if i > 0 {
-            out.push(MeaningPart { pos: None, text: rest[..i].to_string() });
+            out.push(MeaningPart {
+                pos: None,
+                text: rest[..i].to_string(),
+            });
         }
-        out.push(MeaningPart { pos: Some(after[..j].to_string()), text: String::new() });
+        out.push(MeaningPart {
+            pos: Some(after[..j].to_string()),
+            text: String::new(),
+        });
         rest = &after[j + '】'.len_utf8()..];
     }
     if !rest.is_empty() {
-        out.push(MeaningPart { pos: None, text: rest.to_string() });
+        out.push(MeaningPart {
+            pos: None,
+            text: rest.to_string(),
+        });
     }
     out
 }
@@ -138,7 +155,10 @@ pub fn normalize_answer(s: &str) -> String {
 /// キーボードの答えの比べ方（大文字小文字を区別する）。
 /// 全角半角・前後の空白・空白の続き・’ と ' の違いは無視する
 pub fn normalize_typed(s: &str) -> String {
-    let s: String = nfkc(s).chars().map(|c| if c == '‘' || c == '’' { '\'' } else { c }).collect();
+    let s: String = nfkc(s)
+        .chars()
+        .map(|c| if c == '‘' || c == '’' { '\'' } else { c })
+        .collect();
     collapse_spaces(js_trim(&s))
 }
 
@@ -194,7 +214,10 @@ pub fn find_hits(sentence: &str, target: &str) -> Vec<Hit> {
             i += 1;
         }
         let Some((i, pre)) = found else { break };
-        hits.push(Hit { start: i + pre, length: t.len() });
+        hits.push(Hit {
+            start: i + pre,
+            length: t.len(),
+        });
         pos = i + pre + t.len();
     }
     hits
@@ -228,20 +251,38 @@ pub struct SentencePart {
 
 /// 例文を、対象の語とそれ以外に分ける。見つからなければ全体を1つで返す
 pub fn sentence_parts(w: &Word) -> Vec<SentencePart> {
-    let Some(b) = blank_info(w) else { return vec![SentencePart { text: w.ex.clone(), target: false }] };
+    let Some(b) = blank_info(w) else {
+        return vec![SentencePart {
+            text: w.ex.clone(),
+            target: false,
+        }];
+    };
     let chars: Vec<char> = w.ex.chars().collect();
-    let slice = |a: usize, z: usize| chars[a.min(chars.len())..z.min(chars.len())].iter().collect::<String>();
+    let slice = |a: usize, z: usize| {
+        chars[a.min(chars.len())..z.min(chars.len())]
+            .iter()
+            .collect::<String>()
+    };
     let mut parts = Vec::new();
     let mut pos = 0;
     for h in &b.hits {
         if h.start > pos {
-            parts.push(SentencePart { text: slice(pos, h.start), target: false });
+            parts.push(SentencePart {
+                text: slice(pos, h.start),
+                target: false,
+            });
         }
-        parts.push(SentencePart { text: slice(h.start, h.start + h.length), target: true });
+        parts.push(SentencePart {
+            text: slice(h.start, h.start + h.length),
+            target: true,
+        });
         pos = h.start + h.length;
     }
     if pos < chars.len() {
-        parts.push(SentencePart { text: slice(pos, chars.len()), target: false });
+        parts.push(SentencePart {
+            text: slice(pos, chars.len()),
+            target: false,
+        });
     }
     parts
 }
@@ -250,7 +291,9 @@ pub fn sentence_parts(w: &Word) -> Vec<SentencePart> {
 pub fn spellings_by_meaning(words: &[Word]) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
     for w in words {
-        m.entry(w.ja.clone()).or_default().push(normalize_typed(&w.en));
+        m.entry(w.ja.clone())
+            .or_default()
+            .push(normalize_typed(&w.en));
     }
     m
 }
@@ -265,7 +308,13 @@ pub fn make_choices(
     rng: &mut dyn Rng,
     count: usize,
 ) -> Vec<Word> {
-    let key = |x: &Word| -> String { if dir == ChoiceDir::Ej { x.ja.clone() } else { x.en.clone() } };
+    let key = |x: &Word| -> String {
+        if dir == ChoiceDir::Ej {
+            x.ja.clone()
+        } else {
+            x.en.clone()
+        }
+    };
     let others = count.saturating_sub(1);
     let mut used: HashSet<String> = HashSet::from([key(w)]);
     let mut out: Vec<Word> = Vec::new();
@@ -287,7 +336,11 @@ pub fn make_choices(
     take(&in_range, &mut out);
     if out.len() < others {
         let ns: HashSet<i64> = range_words.iter().map(|x| x.n).collect();
-        let mut rest: Vec<Word> = all_words.iter().filter(|c| !ns.contains(&c.n)).cloned().collect();
+        let mut rest: Vec<Word> = all_words
+            .iter()
+            .filter(|c| !ns.contains(&c.n))
+            .cloned()
+            .collect();
         rest.sort_by_key(|x| (x.n - w.n).abs());
         take(&rest, &mut out);
     }

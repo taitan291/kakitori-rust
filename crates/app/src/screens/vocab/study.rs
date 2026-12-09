@@ -6,10 +6,12 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::parts::{Meaning, Sentence, Show};
-use crate::screens::ui::leave;
 use crate::components::btn;
 use crate::components::quiz::{MainButton, QuizNav, QuizTop};
-use crate::dom::{clear_timeout, document, on_window_keydown, request_animation_frame, set_timeout};
+use crate::dom::{
+    clear_timeout, document, on_window_keydown, request_animation_frame, set_timeout,
+};
+use crate::screens::ui::leave;
 use crate::state::router::{Route, go};
 use crate::state::spawn;
 use crate::state::vocab::study;
@@ -20,7 +22,11 @@ const CARD: &str = "rounded-2xl border-2 border-stone-900 bg-white p-5";
 const LABEL: &str = "text-xs font-bold tracking-wider text-stone-500";
 
 fn dialog_open() -> bool {
-    document().query_selector("[role=\"dialog\"]").ok().flatten().is_some()
+    document()
+        .query_selector("[role=\"dialog\"]")
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 #[component]
@@ -114,7 +120,10 @@ pub fn StudyScreen() -> impl IntoView {
         if e.is_composing() || e.ctrl_key() || e.meta_key() || e.alt_key() || dialog_open() {
             return;
         }
-        let on_btn = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()).is_some_and(|el| el.tag_name() == "BUTTON");
+        let on_btn = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .is_some_and(|el| el.tag_name() == "BUTTON");
         let k = e.key();
         let answered = st.answered.get_untracked();
         match mode.get_untracked() {
@@ -183,7 +192,9 @@ pub fn StudyScreen() -> impl IntoView {
     });
 
     let body = move || {
-        let (Some(word), Some(m)) = (w.get(), mode.get()) else { return ().into_any() };
+        let (Some(word), Some(m)) = (w.get(), mode.get()) else {
+            return ().into_any();
+        };
         match m {
             VocabMode::Flash => {
                 let word2 = word.clone();
@@ -499,12 +510,15 @@ pub fn StudyScreen() -> impl IntoView {
             let main = if st.is_last() {
                 MainButton::new("結果を見る".to_string(), move || next())
             } else {
-                MainButton::new("次".to_string(), move || next()).aria("次の問題").arrow(true)
+                MainButton::new("次".to_string(), move || next())
+                    .aria("次の問題")
+                    .arrow(true)
             };
             if flash_mode {
                 view! { <QuizNav main=main /> }.into_any()
             } else {
-                view! { <QuizNav on_dont_know=move |_| {} dont_know_disabled=true main=main /> }.into_any()
+                view! { <QuizNav on_dont_know=move |_| {} dont_know_disabled=true main=main /> }
+                    .into_any()
             }
         } else if flash_mode {
             view! {

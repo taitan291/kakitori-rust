@@ -23,8 +23,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use kakitori_core::data_layout::{BuiltData, build_data, check_outputs, is_data_path};
-use unicode_normalization::UnicodeNormalization;
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{Fail, root};
 
@@ -42,8 +42,16 @@ fn var(name: &str) -> Option<String> {
 
 /// フォルダーの中の、使うファイルを読む
 pub fn read_data_dir(dir: &Path) -> Result<BTreeMap<String, String>, Fail> {
-    fn walk(root: &Path, d: &Path, depth: usize, files: &mut BTreeMap<String, String>) -> Result<(), Fail> {
-        let mut entries: Vec<_> = fs::read_dir(d).map_err(|e| format!("{} を読めません: {e}", d.display()))?.flatten().collect();
+    fn walk(
+        root: &Path,
+        d: &Path,
+        depth: usize,
+        files: &mut BTreeMap<String, String>,
+    ) -> Result<(), Fail> {
+        let mut entries: Vec<_> = fs::read_dir(d)
+            .map_err(|e| format!("{} を読めません: {e}", d.display()))?
+            .flatten()
+            .collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let name = e.file_name().to_string_lossy().to_string();
@@ -58,9 +66,14 @@ pub fn read_data_dir(dir: &Path) -> Result<BTreeMap<String, String>, Fail> {
                 continue;
             }
             let rel = full.strip_prefix(root).unwrap_or(&full);
-            let path = nfc(&rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/"));
+            let path = nfc(&rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().to_string())
+                .collect::<Vec<_>>()
+                .join("/"));
             if is_data_path(&path) {
-                let text = fs::read_to_string(&full).map_err(|e| format!("{} を読めません: {e}", full.display()))?;
+                let text = fs::read_to_string(&full)
+                    .map_err(|e| format!("{} を読めません: {e}", full.display()))?;
                 files.insert(path, text);
             }
         }
@@ -112,11 +125,21 @@ fn read_github(token: String) -> Result<BTreeMap<String, String>, Fail> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(60)))
         .http_status_as_error(false)
-        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .into();
     let custom_repo = var("KANJI_DATA_REPO");
-    let mut gh = GitHub { agent, repo: custom_repo.clone().unwrap_or_else(|| "taitan291/kakitori-data".into()), token };
+    let mut gh = GitHub {
+        agent,
+        repo: custom_repo
+            .clone()
+            .unwrap_or_else(|| "taitan291/kakitori-data".into()),
+        token,
+    };
     let git_ref = var("KANJI_DATA_REF").unwrap_or_else(|| "main".into());
     let tree_path = format!("git/trees/{}?recursive=1", encode(&git_ref));
     let (mut status, mut body) = gh.get(&tree_path, "application/vnd.github+json")?;
@@ -133,7 +156,8 @@ fn read_github(token: String) -> Result<BTreeMap<String, String>, Fail> {
         )
         .into());
     }
-    let tree: Value = serde_json::from_str(&body).map_err(|e| format!("ファイル一覧を読めません: {e}"))?;
+    let tree: Value =
+        serde_json::from_str(&body).map_err(|e| format!("ファイル一覧を読めません: {e}"))?;
     let paths: Vec<String> = tree["tree"]
         .as_array()
         .into_iter()
@@ -145,18 +169,26 @@ fn read_github(token: String) -> Result<BTreeMap<String, String>, Fail> {
     let mut files = BTreeMap::new();
     for path in paths {
         let encoded = path.split('/').map(encode).collect::<Vec<_>>().join("/");
-        let (status, text) = gh.get(&format!("contents/{encoded}?ref={}", encode(&git_ref)), "application/vnd.github.raw+json")?;
+        let (status, text) = gh.get(
+            &format!("contents/{encoded}?ref={}", encode(&git_ref)),
+            "application/vnd.github.raw+json",
+        )?;
         if !(200..300).contains(&status) {
             return Err(format!("{} の {path} を取得できません（HTTP {status}）", gh.repo).into());
         }
         files.insert(path, text);
     }
-    println!("fetch-data: {}@{git_ref} から {} 個のファイルを取得しました", gh.repo, files.len());
+    println!(
+        "fetch-data: {}@{git_ref} から {} 個のファイルを取得しました",
+        gh.repo,
+        files.len()
+    );
     Ok(files)
 }
 
 fn source(out: &Path) -> Result<Option<BTreeMap<String, String>>, Fail> {
-    let is_production = var("CF_PAGES").as_deref() == Some("1") && var("CF_PAGES_BRANCH").as_deref() == Some("main");
+    let is_production = var("CF_PAGES").as_deref() == Some("1")
+        && var("CF_PAGES_BRANCH").as_deref() == Some("main");
     if let Some(dir) = var("KANJI_DATA_DIR") {
         let p = Path::new(&dir);
         if !p.exists() {
@@ -207,7 +239,10 @@ pub fn fetch() -> Result<(), Fail> {
         let d = build_data(&files);
         report_errors("fetch-data: 問題データ", &d.errors)?;
         fs::create_dir_all(&out)?;
-        fs::write(out.join("questions.json"), serde_json::to_string(&d.questions)?)?;
+        fs::write(
+            out.join("questions.json"),
+            serde_json::to_string(&d.questions)?,
+        )?;
         fs::write(out.join("vocab.json"), serde_json::to_string(&d.vocab)?)?;
         fs::write(out.join("tests.json"), serde_json::to_string(&d.index)?)?;
         println!("fetch-data: {}", summary(&d));
@@ -216,8 +251,10 @@ pub fn fetch() -> Result<(), Fail> {
 }
 
 fn read_json(path: &Path) -> Result<Value, Fail> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{} を読めません: {e}", path.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{} を JSON として読めません: {e}", path.display()).into())
+    let text =
+        fs::read_to_string(path).map_err(|e| format!("{} を読めません: {e}", path.display()))?;
+    serde_json::from_str(&text)
+        .map_err(|e| format!("{} を JSON として読めません: {e}", path.display()).into())
 }
 
 /// public/data/ の3つのファイルを検査する（設計計画書 5.5）

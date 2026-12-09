@@ -23,14 +23,19 @@ pub fn App() -> impl IntoView {
     let vocab_started = StoredValue::new(false);
 
     spawn(async move {
-        let (h, p, ()) = futures::join!(history().load(), kanji_quiz().check_pending(), questions().load());
+        let (h, p, ()) = futures::join!(
+            history().load(),
+            kanji_quiz().check_pending(),
+            questions().load()
+        );
         if let Err(e) = h.and(p) {
             startup_error.set(e);
             return;
         }
         // 漢字の画面を開いていて未完了の回があれば、漢字のホームで「再開 / 破棄」を聞く（仕様書 4.4）
         let r = router::current_untracked();
-        if kanji_quiz().pending.with_untracked(Option::is_some) && r != Route::Top && !r.is_vocab() {
+        if kanji_quiz().pending.with_untracked(Option::is_some) && r != Route::Top && !r.is_vocab()
+        {
             router::go(Route::Home, true);
         }
         spawn(request_persist());
@@ -47,20 +52,27 @@ pub fn App() -> impl IntoView {
         }
         vocab_started.set_value(true);
         spawn(async move {
-            let (h, p, ()) = futures::join!(vocab_history().load(), vocab_quiz().check_pending(), words().load());
+            let (h, p, ()) = futures::join!(
+                vocab_history().load(),
+                vocab_quiz().check_pending(),
+                words().load()
+            );
             if let Err(e) = h.and(p) {
                 vocab_error.set(e);
                 return;
             }
             // 途中の書き取りがあれば、英単語のホームで「再開 / 破棄」を聞く
-            if vocab_quiz().pending.with_untracked(Option::is_some) && router::current_untracked() != Route::En {
+            if vocab_quiz().pending.with_untracked(Option::is_some)
+                && router::current_untracked() != Route::En
+            {
                 router::go(Route::En, true);
             }
         });
     });
 
     let q = questions();
-    let kanji_ready = Memo::new(move |_| q.status.get() == LoadStatus::Ready && history().loaded.get());
+    let kanji_ready =
+        Memo::new(move |_| q.status.get() == LoadStatus::Ready && history().loaded.get());
     let kanji_error = Memo::new(move |_| {
         let e = startup_error.get();
         if !e.is_empty() {
@@ -72,7 +84,8 @@ pub fn App() -> impl IntoView {
         }
     });
     let w = words();
-    let vocab_ready = Memo::new(move |_| w.status.get() == LoadStatus::Ready && vocab_history().loaded.get());
+    let vocab_ready =
+        Memo::new(move |_| w.status.get() == LoadStatus::Ready && vocab_history().loaded.get());
     let vocab_err = Memo::new(move |_| {
         let e = vocab_error.get();
         if !e.is_empty() {
@@ -89,7 +102,10 @@ pub fn App() -> impl IntoView {
         let r = current();
         if kanji_ready.get()
             && q.none_selected.get()
-            && matches!(r, Route::Setup | Route::Review | Route::Practice | Route::List | Route::Stats)
+            && matches!(
+                r,
+                Route::Setup | Route::Review | Route::Practice | Route::List | Route::Stats
+            )
         {
             router::go(Route::Home, true);
         }

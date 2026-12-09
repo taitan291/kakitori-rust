@@ -8,3 +8,5 @@
 .dev.vars
 /result
 .pre-commit-config.yaml
+/functions/lib/kakitori_auth.wasm
+/.wrangler

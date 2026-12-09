@@ -62,7 +62,10 @@ pub fn QuizNav(
     #[prop(optional, into)] dont_know_disabled: Signal<bool>,
     #[prop(optional)] main: Option<MainButton>,
 ) -> impl IntoView {
-    let cols = [on_prev.is_some(), on_dont_know.is_some(), main.is_some()].iter().filter(|x| **x).count();
+    let cols = [on_prev.is_some(), on_dont_know.is_some(), main.is_some()]
+        .iter()
+        .filter(|x| **x)
+        .count();
     // スマホでも1行に収める
     const NAV: &str = "gap-1 px-1! text-base! whitespace-nowrap sm:text-lg!";
     let grid = match cols {
@@ -146,7 +149,9 @@ pub fn QuizTop(
         if t == 0 {
             return 0.0;
         }
-        let d = done.map(|d| d.get() as f64).unwrap_or(current.get() as f64 - 1.0);
+        let d = done
+            .map(|d| d.get() as f64)
+            .unwrap_or(current.get() as f64 - 1.0);
         (d / t as f64).clamp(0.0, 1.0)
     };
     view! {
@@ -186,11 +191,19 @@ pub fn QuizTop(
 /// 結果画面の点数のカード（2026-12-08 ユーザー要望「統一感」）。
 /// 上に何をしたか、真ん中に「正解 / 問題数」、下に ○ と × の数と正答率
 #[component]
-pub fn ResultScore(#[prop(into)] title: Signal<String>, #[prop(into)] correct: Signal<usize>, #[prop(into)] total: Signal<usize>) -> impl IntoView {
+pub fn ResultScore(
+    #[prop(into)] title: Signal<String>,
+    #[prop(into)] correct: Signal<usize>,
+    #[prop(into)] total: Signal<usize>,
+) -> impl IntoView {
     let wrong = move || total.get().saturating_sub(correct.get());
     let rate = move || {
         let t = total.get();
-        if t == 0 { 0 } else { kakitori_core::format::js_round(correct.get() as f64 / t as f64 * 100.0) }
+        if t == 0 {
+            0
+        } else {
+            kakitori_core::format::js_round(correct.get() as f64 / t as f64 * 100.0)
+        }
     };
     view! {
         <div class="rounded-2xl border-2 border-stone-900 bg-white p-5 text-center">
@@ -301,7 +314,11 @@ pub fn ToolBar(
 
 /// 問題数（5 / 10 / 20 / 30 / すべて / 自由。仕様書 2章）。value の 0 は「すべて」
 #[component]
-pub fn CountPicker(#[prop(into)] value: Signal<usize>, #[prop(into)] max: Signal<usize>, #[prop(into)] on_change: Callback<usize>) -> impl IntoView {
+pub fn CountPicker(
+    #[prop(into)] value: Signal<usize>,
+    #[prop(into)] max: Signal<usize>,
+    #[prop(into)] on_change: Callback<usize>,
+) -> impl IntoView {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum M {
         P(usize),
@@ -318,7 +335,11 @@ pub fn CountPicker(#[prop(into)] value: Signal<usize>, #[prop(into)] max: Signal
     } else {
         M::Custom
     });
-    let custom = RwSignal::new(if initial == ALL_QUESTIONS { 10.0 } else { initial as f64 });
+    let custom = RwSignal::new(if initial == ALL_QUESTIONS {
+        10.0
+    } else {
+        initial as f64
+    });
     Effect::new(move |_| {
         let n = match mode.get() {
             M::All => ALL_QUESTIONS,
@@ -334,7 +355,10 @@ pub fn CountPicker(#[prop(into)] value: Signal<usize>, #[prop(into)] max: Signal
     let options: Vec<(M, String)> = PRESETS
         .iter()
         .map(|p| (M::P(*p), format!("{p}問")))
-        .chain([(M::All, "すべて".to_string()), (M::Custom, "自由に決める".to_string())])
+        .chain([
+            (M::All, "すべて".to_string()),
+            (M::Custom, "自由に決める".to_string()),
+        ])
         .collect();
     let name = format!("count-{}", crate::dom::new_id());
     view! {
@@ -389,7 +413,13 @@ pub fn CountPicker(#[prop(into)] value: Signal<usize>, #[prop(into)] max: Signal
 /// 縦向き: 上から「見出し・道具・本文・キャンバス・移動ボタン」。本文は縦書きなので高さを決めておく。
 /// 横向き: キャンバスを左に高さいっぱいで置き、右の列に見出し・道具・本文・移動ボタンをまとめる
 #[component]
-pub fn AnswerLayout(header: AnyView, tools: AnyView, text: AnyView, canvas: AnyView, nav: AnyView) -> impl IntoView {
+pub fn AnswerLayout(
+    header: AnyView,
+    tools: AnyView,
+    text: AnyView,
+    canvas: AnyView,
+    nav: AnyView,
+) -> impl IntoView {
     view! {
         <div class="flex h-dvh flex-col gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] landscape:grid landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] landscape:grid-rows-[auto_auto_1fr_auto]">
             <div class="landscape:col-start-2 landscape:row-start-1">{header}</div>

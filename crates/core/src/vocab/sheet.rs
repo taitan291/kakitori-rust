@@ -12,7 +12,8 @@ use super::words::{Word, sentence_parts};
 use crate::json::num_of;
 use crate::text::{collapse_spaces, is_js_space, js_trim};
 
-pub const SHEET_FONT: &str = "\"Noto Sans JP Variable\", \"Hiragino Sans\", \"Noto Sans JP\", sans-serif";
+pub const SHEET_FONT: &str =
+    "\"Noto Sans JP Variable\", \"Hiragino Sans\", \"Noto Sans JP\", sans-serif";
 
 /// A4 縦の高さ（幅 = 1）
 pub const A4_HEIGHT: f64 = 297.0 / 210.0;
@@ -86,7 +87,11 @@ pub struct SheetInput<'a> {
 pub type Measure<'a> = &'a dyn Fn(&str, f64, bool) -> f64;
 
 pub fn circled(i: usize) -> String {
-    if i < 20 { char::from_u32(0x2460 + i as u32).unwrap().to_string() } else { format!("({})", i + 1) }
+    if i < 20 {
+        char::from_u32(0x2460 + i as u32).unwrap().to_string()
+    } else {
+        format!("({})", i + 1)
+    }
 }
 
 fn heading(k: TestKind) -> &'static str {
@@ -109,11 +114,24 @@ pub fn layout_sheet(input: &SheetInput, measure: Measure) -> SheetLayout {
         out = build(input, measure, scale);
         i += 1;
     }
-    SheetLayout { height: A4_HEIGHT.max(out.2), items: out.0, answers: out.1 }
+    SheetLayout {
+        height: A4_HEIGHT.max(out.2),
+        items: out.0,
+        answers: out.1,
+    }
 }
 
 fn text(x: f64, y: f64, t: &str, size: f64) -> SheetItem {
-    SheetItem::Text { x, y, text: t.to_string(), size, bold: false, underline: false, right: false, gray: false }
+    SheetItem::Text {
+        x,
+        y,
+        text: t.to_string(),
+        size,
+        bold: false,
+        underline: false,
+        right: false,
+        gray: false,
+    }
 }
 
 struct Tok {
@@ -158,7 +176,13 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
             gray: true,
         });
     }
-    items.push(SheetItem::Box { x: right - 0.17, y, w: 0.17, h: 0.07, dotted: false });
+    items.push(SheetItem::Box {
+        x: right - 0.17,
+        y,
+        w: 0.17,
+        h: 0.07,
+        dotted: false,
+    });
     items.push(SheetItem::Text {
         x: right - 0.012,
         y: y + 0.055,
@@ -171,27 +195,28 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
     });
     y += 0.1;
 
-    let wrap_ja = |items: &mut Vec<SheetItem>, y: &mut f64, t: &str, size: f64, x: f64, max_w: f64| {
-        let mut lines = Vec::new();
-        let mut line = String::new();
-        for ch in t.chars() {
-            let mut next = line.clone();
-            next.push(ch);
-            if !line.is_empty() && measure(&next, size, false) > max_w {
-                lines.push(std::mem::take(&mut line));
-                line.push(ch);
-            } else {
-                line = next;
+    let wrap_ja =
+        |items: &mut Vec<SheetItem>, y: &mut f64, t: &str, size: f64, x: f64, max_w: f64| {
+            let mut lines = Vec::new();
+            let mut line = String::new();
+            for ch in t.chars() {
+                let mut next = line.clone();
+                next.push(ch);
+                if !line.is_empty() && measure(&next, size, false) > max_w {
+                    lines.push(std::mem::take(&mut line));
+                    line.push(ch);
+                } else {
+                    line = next;
+                }
             }
-        }
-        if !line.is_empty() {
-            lines.push(line);
-        }
-        for l in lines {
-            *y += size * 1.55;
-            items.push(text(x, *y, &l, size));
-        }
-    };
+            if !line.is_empty() {
+                lines.push(line);
+            }
+            for l in lines {
+                *y += size * 1.55;
+                items.push(text(x, *y, &l, size));
+            }
+        };
 
     let mut sections: Vec<(TestKind, Vec<usize>)> = Vec::new();
     for (i, k) in input.paper.kinds.iter().enumerate() {
@@ -205,7 +230,10 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
     for (si, (kind, idx)) in sections.iter().enumerate() {
         let kind = *kind;
         y += 0.012 * s;
-        let label = format!("{}. ", letters.get(si).map(|c| c.to_string()).unwrap_or_default());
+        let label = format!(
+            "{}. ",
+            letters.get(si).map(|c| c.to_string()).unwrap_or_default()
+        );
         let lw = measure(&label, fs, true);
         items.push(SheetItem::Text {
             x: m,
@@ -217,14 +245,26 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
             right: false,
             gray: false,
         });
-        wrap_ja(&mut items, &mut y, heading(kind), fs, m + lw, right - m - lw);
+        wrap_ja(
+            &mut items,
+            &mut y,
+            heading(kind),
+            fs,
+            m + lw,
+            right - m - lw,
+        );
         y += 0.008 * s;
 
         for &i in idx {
             let w = (input.word)(input.paper.numbers[i]);
             let x0 = m + num_w;
             let Some(w) = w else {
-                answers[i] = Some(SheetRect { x: x0, y, w: 0.4, h: q_line });
+                answers[i] = Some(SheetRect {
+                    x: x0,
+                    y,
+                    w: 0.4,
+                    h: q_line,
+                });
                 y += q_line;
                 continue;
             };
@@ -234,17 +274,38 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
             for p in sentence_parts(&w) {
                 if p.target {
                     if kind == TestKind::Tmean {
-                        toks.push(Tok { w: measure(&p.text, fs, true), text: p.text, blank: false, mark: true });
+                        toks.push(Tok {
+                            w: measure(&p.text, fs, true),
+                            text: p.text,
+                            blank: false,
+                            mark: true,
+                        });
                     } else {
-                        let bw = (measure(&expected_answer(&w, kind), fs, false) * 1.9 + 0.04).max(0.2);
-                        toks.push(Tok { text: String::new(), w: bw, blank: true, mark: false });
+                        let bw =
+                            (measure(&expected_answer(&w, kind), fs, false) * 1.9 + 0.04).max(0.2);
+                        toks.push(Tok {
+                            text: String::new(),
+                            w: bw,
+                            blank: true,
+                            mark: false,
+                        });
                     }
                 } else {
                     for piece in split_keep_spaces(&p.text) {
                         if piece.chars().all(is_js_space) {
-                            toks.push(Tok { text: " ".into(), w: measure(" ", fs, false), blank: false, mark: false });
+                            toks.push(Tok {
+                                text: " ".into(),
+                                w: measure(" ", fs, false),
+                                blank: false,
+                                mark: false,
+                            });
                         } else {
-                            toks.push(Tok { w: measure(&piece, fs, false), text: piece, blank: false, mark: false });
+                            toks.push(Tok {
+                                w: measure(&piece, fs, false),
+                                text: piece,
+                                blank: false,
+                                mark: false,
+                            });
                         }
                     }
                 }
@@ -280,7 +341,12 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
                         right: true,
                         gray: false,
                     });
-                    answers[i] = Some(SheetRect { x, y: line_top + q_line * 0.06, w: tok.w, h: q_line * 0.88 });
+                    answers[i] = Some(SheetRect {
+                        x,
+                        y: line_top + q_line * 0.06,
+                        w: tok.w,
+                        h: q_line * 0.88,
+                    });
                 } else {
                     items.push(SheetItem::Text {
                         x,
@@ -312,13 +378,29 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
             if kind == TestKind::Tmean {
                 let h = 0.058 * s;
                 let ax = x0 + 0.06;
-                answers[i] = Some(SheetRect { x: ax, y, w: 0.52, h });
-                items.push(SheetItem::Line { x1: ax, y1: y + h, x2: ax + 0.52, y2: y + h, gray: true });
+                answers[i] = Some(SheetRect {
+                    x: ax,
+                    y,
+                    w: 0.52,
+                    h,
+                });
+                items.push(SheetItem::Line {
+                    x1: ax,
+                    y1: y + h,
+                    x2: ax + 0.52,
+                    y2: y + h,
+                    gray: true,
+                });
                 y += h + 0.004;
             }
             // 例文に語が見つからなかったときは、文の下に書く場所を作る
             if answers[i].is_none() {
-                answers[i] = Some(SheetRect { x: x0, y, w: 0.4, h: q_line });
+                answers[i] = Some(SheetRect {
+                    x: x0,
+                    y,
+                    w: 0.4,
+                    h: q_line,
+                });
                 y += q_line;
             }
             y += 0.008 * s;
@@ -327,16 +409,27 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
         // A の語群（点線の枠）
         if kind == TestKind::Tchoose {
             let nums = input.paper.choices.get(idx[0]).cloned().unwrap_or_default();
-            let ws: Vec<String> =
-                nums.iter().map(|n| (input.word)(*n).map(|w| w.en).unwrap_or_default()).filter(|s| !s.is_empty()).collect();
+            let ws: Vec<String> = nums
+                .iter()
+                .map(|n| (input.word)(*n).map(|w| w.en).unwrap_or_default())
+                .filter(|s| !s.is_empty())
+                .collect();
             if !ws.is_empty() {
                 y += 0.006;
                 let h = 0.05 * s;
-                items.push(SheetItem::Box { x: m + num_w, y, w: right - m - num_w, h, dotted: true });
+                items.push(SheetItem::Box {
+                    x: m + num_w,
+                    y,
+                    w: right - m - num_w,
+                    h,
+                    dotted: true,
+                });
                 let widths: Vec<f64> = ws.iter().map(|t| measure(t, fs, true)).collect();
                 let total: f64 = widths.iter().sum();
                 let inner = right - m - num_w - 0.06;
-                let gap = 0.06_f64.min(0.02_f64.max((inner - total) / (ws.len().saturating_sub(1).max(1)) as f64));
+                let gap = 0.06_f64.min(
+                    0.02_f64.max((inner - total) / (ws.len().saturating_sub(1).max(1)) as f64),
+                );
                 let mut x = m + num_w + 0.03;
                 for (k, t) in ws.iter().enumerate() {
                     items.push(SheetItem::Text {
@@ -356,7 +449,17 @@ fn build(input: &SheetInput, measure: Measure, s: f64) -> (Vec<SheetItem>, Vec<S
         }
     }
 
-    let answers = answers.into_iter().map(|a| a.unwrap_or(SheetRect { x: 0.0, y: 0.0, w: 0.4, h: q_line })).collect();
+    let answers = answers
+        .into_iter()
+        .map(|a| {
+            a.unwrap_or(SheetRect {
+                x: 0.0,
+                y: 0.0,
+                w: 0.4,
+                h: q_line,
+            })
+        })
+        .collect();
     (items, answers, y + 0.06)
 }
 
@@ -457,7 +560,13 @@ pub fn sanitize_sheet(v: Option<&Value>, count: usize) -> Option<SheetLayout> {
                     right: flag("right"),
                     gray: flag("gray"),
                 }),
-                "box" => Some(SheetItem::Box { x: num("x")?, y: num("y")?, w: num("w")?, h: num("h")?, dotted: flag("dotted") }),
+                "box" => Some(SheetItem::Box {
+                    x: num("x")?,
+                    y: num("y")?,
+                    w: num("w")?,
+                    h: num("h")?,
+                    dotted: flag("dotted"),
+                }),
                 "line" => Some(SheetItem::Line {
                     x1: num("x1")?,
                     y1: num("y1")?,
@@ -469,5 +578,9 @@ pub fn sanitize_sheet(v: Option<&Value>, count: usize) -> Option<SheetLayout> {
             }
         })
         .collect();
-    Some(SheetLayout { height, items, answers })
+    Some(SheetLayout {
+        height,
+        items,
+        answers,
+    })
 }

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/app", "crates/build"]
-default-members = ["crates/core", "crates/app", "crates/build"]
+members = ["crates/core", "crates/app", "crates/build", "crates/auth"]
+default-members = ["crates/core", "crates/app", "crates/build", "crates/auth"]
 
 [workspace.package]
 version = "0.1.0"

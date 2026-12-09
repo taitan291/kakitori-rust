@@ -4,7 +4,9 @@
 
 use kakitori_core::draft::{Draft, InputMethod, VocabDraft};
 use kakitori_core::ink::{Op, Rect, compact_ops, has_ink, has_ink_in_rect};
-use kakitori_core::quiz::{ConfirmResult, QuizPhase, QuizState, StartOptions, blank_indices, start_quiz};
+use kakitori_core::quiz::{
+    ConfirmResult, QuizPhase, QuizState, StartOptions, blank_indices, start_quiz,
+};
 use kakitori_core::time::now_iso;
 use kakitori_core::types::{Mode, RangeSpec};
 use kakitori_core::vocab::modes::{TestKind, TestMode};
@@ -97,8 +99,16 @@ fn make(kind: QuizKind) -> HwQuiz {
     }
 }
 
-global!(pub fn kanji_quiz() -> HwQuiz { make(QuizKind::Kanji) });
-global!(pub fn vocab_quiz() -> HwQuiz { make(QuizKind::Vocab) });
+global!(
+    pub fn kanji_quiz() -> HwQuiz {
+        make(QuizKind::Kanji)
+    }
+);
+global!(
+    pub fn vocab_quiz() -> HwQuiz {
+        make(QuizKind::Vocab)
+    }
+);
 
 /// タブを閉じる・隠すときに保存しておく（main で1回だけ呼ぶ）
 pub fn listen_visibility() {
@@ -108,8 +118,10 @@ pub fn listen_visibility() {
             super::spawn(vocab_quiz().save_now());
         }
     });
-    let _ = crate::dom::document()
-        .add_event_listener_with_callback("visibilitychange", wasm_bindgen::JsCast::unchecked_ref(f.as_ref()));
+    let _ = crate::dom::document().add_event_listener_with_callback(
+        "visibilitychange",
+        wasm_bindgen::JsCast::unchecked_ref(f.as_ref()),
+    );
     f.forget();
 }
 
@@ -139,12 +151,14 @@ impl HwQuiz {
 
     /// 1問ずつ採点する回で、i 問目の答え合わせをしたか
     pub fn revealed_at(self, i: usize) -> bool {
-        self.quiz.with(|q| q.as_ref().is_some_and(|q| q.is_revealed(i)))
+        self.quiz
+            .with(|q| q.as_ref().is_some_and(|q| q.is_revealed(i)))
     }
 
     /// i 問目に「分からない」を押したか
     pub fn gave_up_at(self, i: usize) -> bool {
-        self.quiz.with(|q| q.as_ref().is_some_and(|q| q.is_gave_up(i)))
+        self.quiz
+            .with(|q| q.as_ref().is_some_and(|q| q.is_gave_up(i)))
     }
 
     pub fn index(self) -> usize {
@@ -156,11 +170,13 @@ impl HwQuiz {
     }
 
     pub fn question_id(self, i: usize) -> Option<String> {
-        self.quiz.with(|q| q.as_ref().and_then(|q| q.question_ids.get(i).cloned()))
+        self.quiz
+            .with(|q| q.as_ref().and_then(|q| q.question_ids.get(i).cloned()))
     }
 
     pub fn grade_at(self, i: usize) -> Option<bool> {
-        self.quiz.with(|q| q.as_ref().and_then(|q| q.grades.get(i).copied().flatten()))
+        self.quiz
+            .with(|q| q.as_ref().and_then(|q| q.grades.get(i).copied().flatten()))
     }
 
     fn set_quiz_if_changed(self, next: QuizState) -> bool {
@@ -173,7 +189,12 @@ impl HwQuiz {
 
     /// i 問目を「分からない」にする（×で決め、正しい答えを見せる）
     pub fn give_up(self, index: usize) {
-        let Some(next) = self.quiz.with_untracked(|q| q.as_ref().map(|q| q.give_up(index))) else { return };
+        let Some(next) = self
+            .quiz
+            .with_untracked(|q| q.as_ref().map(|q| q.give_up(index)))
+        else {
+            return;
+        };
         if self.set_quiz_if_changed(next) {
             self.schedule_save();
         }
@@ -181,7 +202,8 @@ impl HwQuiz {
 
     /// 全問に ○× が付いたか
     pub fn all_graded(self) -> bool {
-        self.quiz.with(|q| q.as_ref().is_some_and(|q| q.all_graded()))
+        self.quiz
+            .with(|q| q.as_ref().is_some_and(|q| q.all_graded()))
     }
 
     pub async fn check_pending(self) -> Result<(), String> {
@@ -194,7 +216,9 @@ impl HwQuiz {
     }
 
     pub fn resume_pending(self) {
-        let Some(p) = self.pending.get_untracked() else { return };
+        let Some(p) = self.pending.get_untracked() else {
+            return;
+        };
         match p {
             Pending::Kanji(d) => {
                 self.quiz.set(Some(d.quiz));
@@ -245,25 +269,49 @@ impl HwQuiz {
     }
 
     /// 漢字の回を始める
-    pub async fn start_kanji(self, question_ids: Vec<String>, mode: Mode, range: Option<RangeSpec>) {
-        self.begin(question_ids, mode, range, settings().with_untracked(|s| s.grade_each));
+    pub async fn start_kanji(
+        self,
+        question_ids: Vec<String>,
+        mode: Mode,
+        range: Option<RangeSpec>,
+    ) {
+        self.begin(
+            question_ids,
+            mode,
+            range,
+            settings().with_untracked(|s| s.grade_each),
+        );
         self.save_now().await;
     }
 
     /// 英単語のテストを始める。quiz の mode は「normal（範囲から）/ review（復習リストから）」の意味で使う
-    pub async fn start_vocab(self, paper: &VocabPaper, range: VocabRange, review: bool, sheet: Option<SheetLayout>) {
+    pub async fn start_vocab(
+        self,
+        paper: &VocabPaper,
+        range: VocabRange,
+        review: bool,
+        sheet: Option<SheetLayout>,
+    ) {
         let ids: Vec<String> = paper.numbers.iter().map(|n| n.to_string()).collect();
         let n = ids.len();
         // 紙面に書く小テストは最後にまとめて採点する
         let each = sheet.is_none() && settings().with_untracked(|s| s.grade_each);
-        self.begin(ids, if review { Mode::Review } else { Mode::Normal }, None, each);
+        self.begin(
+            ids,
+            if review { Mode::Review } else { Mode::Normal },
+            None,
+            each,
+        );
         self.range.set(range);
         self.paper_mode.set(paper.mode);
         self.kinds.set(paper.kinds.clone());
         self.choices.set(paper.choices.clone());
         // 紙面に書くときは手書きだけ
-        let method =
-            if sheet.is_some() { InputMethod::Ink } else { vocab_settings().with_untracked(|s| s.write_input) };
+        let method = if sheet.is_some() {
+            InputMethod::Ink
+        } else {
+            vocab_settings().with_untracked(|s| s.write_input)
+        };
         self.sheet.set(sheet);
         self.page_ink.set(Vec::new());
         self.methods.set(vec![method; n]);
@@ -281,7 +329,12 @@ impl HwQuiz {
     }
 
     pub fn go_to(self, index: isize) {
-        let Some(next) = self.quiz.with_untracked(|q| q.as_ref().map(|q| q.go_to(index))) else { return };
+        let Some(next) = self
+            .quiz
+            .with_untracked(|q| q.as_ref().map(|q| q.go_to(index)))
+        else {
+            return;
+        };
         self.quiz.set(Some(next));
         self.schedule_save();
     }
@@ -289,12 +342,17 @@ impl HwQuiz {
     /// i 問目に答えたか（英単語はキーボードの答え・紙面も見る）
     pub fn is_answered(self, i: usize) -> bool {
         if self.is_vocab() {
-            let rect = self.sheet.with(|s| s.as_ref().and_then(|s| s.answers.get(i).cloned()));
+            let rect = self
+                .sheet
+                .with(|s| s.as_ref().and_then(|s| s.answers.get(i).cloned()));
             if let Some(r) = rect {
                 return self.page_ink.with(|p| has_ink_in_rect(p, &Rect::from(r)));
             }
             if self.methods.with(|m| m.get(i) == Some(&InputMethod::Type)) {
-                return self.typed.with(|t| t.get(i).is_some_and(|s| !kakitori_core::text::js_trim(s).is_empty()));
+                return self.typed.with(|t| {
+                    t.get(i)
+                        .is_some_and(|s| !kakitori_core::text::js_trim(s).is_empty())
+                });
             }
         }
         self.has_ink_at(i)
@@ -303,12 +361,18 @@ impl HwQuiz {
     /// 何も答えていない問題の位置
     pub fn blanks(self) -> Vec<usize> {
         let n = self.len();
-        blank_indices(&(0..n).map(|i| self.is_answered(i) || self.gave_up_at(i)).collect::<Vec<_>>())
+        blank_indices(
+            &(0..n)
+                .map(|i| self.is_answered(i) || self.gave_up_at(i))
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// 1問ずつ採点する回で、i 問目の答え合わせをする
     pub fn reveal(self, index: usize) {
-        let Some(q) = self.quiz.get_untracked() else { return };
+        let Some(q) = self.quiz.get_untracked() else {
+            return;
+        };
         let next = q.reveal(index);
         if next == q {
             return;
@@ -324,7 +388,9 @@ impl HwQuiz {
 
     /// 1問ずつ採点する回を、全問に ○× が付いたあとで確定する（採点画面は通らない）
     pub async fn confirm_each(self) -> bool {
-        let Some(q) = self.quiz.get_untracked() else { return false };
+        let Some(q) = self.quiz.get_untracked() else {
+            return false;
+        };
         if !q.is_each() || !q.all_graded() {
             return false;
         }
@@ -334,7 +400,9 @@ impl HwQuiz {
 
     /// 解答を終えて採点に進む
     pub async fn finish(self) {
-        let Some(q) = self.quiz.get_untracked() else { return };
+        let Some(q) = self.quiz.get_untracked() else {
+            return;
+        };
         let q = self.after_finish(q.finish());
         self.quiz.set(Some(q));
         self.save_now().await;
@@ -362,42 +430,65 @@ impl HwQuiz {
 
     /// キーボードで答えた問題の自動の ○×（判定できなければ None。手書きは None）
     fn auto_grade_at(self, i: usize) -> Option<bool> {
-        if !self.is_vocab() || self.methods.with_untracked(|m| m.get(i) != Some(&InputMethod::Type)) {
+        if !self.is_vocab()
+            || self
+                .methods
+                .with_untracked(|m| m.get(i) != Some(&InputMethod::Type))
+        {
             return None;
         }
         let id = self.question_id(i).unwrap_or_default();
         match words().get_untracked(&id) {
-            Some(w) => auto_grade(&w, self.kind_at(i), &self.typed.with_untracked(|t| t.get(i).cloned().unwrap_or_default())),
+            Some(w) => auto_grade(
+                &w,
+                self.kind_at(i),
+                &self
+                    .typed
+                    .with_untracked(|t| t.get(i).cloned().unwrap_or_default()),
+            ),
             None => Some(false),
         }
     }
 
     pub fn grade(self, index: usize, correct: bool) {
-        let Some(next) = self.quiz.with_untracked(|q| q.as_ref().map(|q| q.grade(index, correct))) else { return };
+        let Some(next) = self
+            .quiz
+            .with_untracked(|q| q.as_ref().map(|q| q.grade(index, correct)))
+        else {
+            return;
+        };
         self.quiz.set(Some(next));
         self.schedule_save();
     }
 
     pub fn can_confirm(self) -> bool {
-        self.quiz.with(|q| q.as_ref().is_some_and(|q| q.can_confirm()))
+        self.quiz
+            .with(|q| q.as_ref().is_some_and(|q| q.can_confirm()))
     }
 
     /// 採点が終わっていない回（中断中を含む）があるか
     pub fn has_unfinished(self) -> bool {
-        self.quiz.with(|q| q.as_ref().is_some_and(|q| q.phase != QuizPhase::Confirmed)) || self.pending.with(Option::is_some)
+        self.quiz
+            .with(|q| q.as_ref().is_some_and(|q| q.phase != QuizPhase::Confirmed))
+            || self.pending.with(Option::is_some)
     }
 
     /// 採点を確定する。記録を足し、手書きを消す
     pub async fn confirm(self) -> bool {
-        let Some(q) = self.quiz.get_untracked() else { return false };
-        let Some(r) = q.confirm(&now_iso(), new_id) else { return false };
+        let Some(q) = self.quiz.get_untracked() else {
+            return false;
+        };
+        let Some(r) = q.confirm(&now_iso(), new_id) else {
+            return false;
+        };
         self.cancel_timer();
         if let Err(e) = self.commit(&r).await {
             self.save_error.set(e);
             return false;
         }
         // 漢字は確定したあとも回を残して結果画面に出す。英単語は結果を別に持つ
-        self.quiz.set(if self.is_vocab() { None } else { Some(r.state) });
+        self.quiz
+            .set(if self.is_vocab() { None } else { Some(r.state) });
         self.inks.set(Vec::new());
         self.reset_extras();
         true
@@ -405,7 +496,11 @@ impl HwQuiz {
 
     async fn commit(self, r: &ConfirmResult) -> Result<(), String> {
         match self.kind {
-            QuizKind::Kanji => history().commit(r.session.clone(), r.attempts.clone()).await,
+            QuizKind::Kanji => {
+                history()
+                    .commit(r.session.clone(), r.attempts.clone())
+                    .await
+            }
             QuizKind::Vocab => {
                 let review = r.state.mode == Mode::Review;
                 let paper_mode = self.paper_mode.get_untracked();
@@ -440,8 +535,18 @@ impl HwQuiz {
                     mode: paper_mode.mode(),
                     range,
                     review,
-                    numbers: r.state.question_ids.iter().filter_map(|s| s.parse().ok()).collect(),
-                    wrong: r.state.wrong_question_ids().iter().filter_map(|s| s.parse().ok()).collect(),
+                    numbers: r
+                        .state
+                        .question_ids
+                        .iter()
+                        .filter_map(|s| s.parse().ok())
+                        .collect(),
+                    wrong: r
+                        .state
+                        .wrong_question_ids()
+                        .iter()
+                        .filter_map(|s| s.parse().ok())
+                        .collect(),
                 }));
                 Ok(())
             }
@@ -502,7 +607,11 @@ impl HwQuiz {
         let inks = self.inks.get_untracked();
         let saved_at = now_iso();
         Some(match self.kind {
-            QuizKind::Kanji => Pending::Kanji(Draft { quiz, inks, saved_at }),
+            QuizKind::Kanji => Pending::Kanji(Draft {
+                quiz,
+                inks,
+                saved_at,
+            }),
             QuizKind::Vocab => Pending::Vocab(VocabDraft {
                 quiz,
                 inks,
@@ -521,7 +630,10 @@ impl HwQuiz {
 
     pub async fn save_now(self) {
         self.cancel_timer();
-        if self.quiz.with_untracked(|q| q.as_ref().is_none_or(|q| q.phase == QuizPhase::Confirmed)) {
+        if self
+            .quiz
+            .with_untracked(|q| q.as_ref().is_none_or(|q| q.phase == QuizPhase::Confirmed))
+        {
             return;
         }
         self.saving.set(true);
@@ -553,7 +665,9 @@ impl HwQuiz {
 
     /// 紙面をやめて1問ずつの画面で解く（紙面にまだ何も書いていないときだけ）
     pub fn use_cards(self) {
-        if self.sheet.with_untracked(Option::is_none) || self.page_ink.with_untracked(|p| !p.is_empty()) {
+        if self.sheet.with_untracked(Option::is_none)
+            || self.page_ink.with_untracked(|p| !p.is_empty())
+        {
             return;
         }
         self.sheet.set(None);
@@ -561,11 +675,13 @@ impl HwQuiz {
     }
 
     pub fn kind_at(self, i: usize) -> TestKind {
-        self.kinds.with_untracked(|k| k.get(i).copied().unwrap_or(TestKind::Tfill))
+        self.kinds
+            .with_untracked(|k| k.get(i).copied().unwrap_or(TestKind::Tfill))
     }
 
     pub fn kind_at_tracked(self, i: usize) -> TestKind {
-        self.kinds.with(|k| k.get(i).copied().unwrap_or(TestKind::Tfill))
+        self.kinds
+            .with(|k| k.get(i).copied().unwrap_or(TestKind::Tfill))
     }
 
     /// i 問目の答え方を変える。次の問題からもこの答え方で始める
@@ -574,7 +690,10 @@ impl HwQuiz {
         let mut methods = self.methods.get_untracked();
         for i in index..n {
             // まだ何も答えていない後の問題も同じ答え方にそろえる
-            let empty = !untrack(|| self.has_ink_at(i)) && self.typed.with_untracked(|t| t.get(i).is_none_or(String::is_empty));
+            let empty = !untrack(|| self.has_ink_at(i))
+                && self
+                    .typed
+                    .with_untracked(|t| t.get(i).is_none_or(String::is_empty));
             if i == index || empty {
                 methods[i] = method;
             }

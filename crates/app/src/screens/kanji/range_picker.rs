@@ -12,7 +12,10 @@ use crate::state::kanji::questions as data;
 const SELECT: &str = "min-h-11 rounded-lg border border-stone-300 bg-white px-2 text-base";
 
 fn group_title(g: &RoundGroup) -> String {
-    g.test.as_ref().map(|t| test_label(&t.info)).unwrap_or_else(|| "その他の回".into())
+    g.test
+        .as_ref()
+        .map(|t| test_label(&t.info))
+        .unwrap_or_else(|| "その他の回".into())
 }
 
 #[component]
@@ -23,11 +26,18 @@ pub fn RangePicker(
 ) -> impl IntoView {
     let rounds = Memo::new(move |_| questions.with(|q| list_rounds(q)));
     // 回を定期テストごとに区切る（仕様書 9.6）。テストが1つだけなら区切らない
-    let groups = Memo::new(move |_| rounds.with(|r| data().tests.with(|t| group_rounds_by_test(r, t))));
+    let groups =
+        Memo::new(move |_| rounds.with(|r| data().tests.with(|t| group_rounds_by_test(r, t))));
     let grouped = move || groups.with(|g| g.len() > 1);
-    let count_in = move |round: i64| questions.with(|q| q.iter().filter(|x| x.round as i64 == round).count());
+    let count_in =
+        move |round: i64| questions.with(|q| q.iter().filter(|x| x.round as i64 == round).count());
     let numbers_of = move |round: i64| -> Vec<i64> {
-        questions.with(|q| q.iter().filter(|x| x.round as i64 == round).map(|x| x.number as i64).collect())
+        questions.with(|q| {
+            q.iter()
+                .filter(|x| x.round as i64 == round)
+                .map(|x| x.number as i64)
+                .collect()
+        })
     };
 
     let from_round = RwSignal::new(0_i64);
@@ -70,10 +80,18 @@ pub fn RangePicker(
         }
         with_rounds(cur);
     };
-    let all_on = move || range.with(|x| rounds.with(|r| !r.is_empty() && r.iter().all(|y| x.rounds.contains(y))));
+    let all_on = move || {
+        range.with(|x| rounds.with(|r| !r.is_empty() && r.iter().all(|y| x.rounds.contains(y))))
+    };
     let some_on = move || range.with(|x| rounds.with(|r| r.iter().any(|y| x.rounds.contains(y))));
     let set_group = move |group: Vec<i64>, on: bool| {
-        let mut rest: Vec<i64> = range.with_untracked(|x| x.rounds.iter().filter(|r| !group.contains(r)).copied().collect());
+        let mut rest: Vec<i64> = range.with_untracked(|x| {
+            x.rounds
+                .iter()
+                .filter(|r| !group.contains(r))
+                .copied()
+                .collect()
+        });
         if on {
             rest.extend(group);
             rest.sort();
@@ -83,8 +101,14 @@ pub fn RangePicker(
     let add_span = move || {
         let mut r = range.get_untracked();
         r.spans.push(Span {
-            from: QuestionRef { round: from_round.get_untracked(), number: from_number.get_untracked() },
-            to: QuestionRef { round: to_round.get_untracked(), number: to_number.get_untracked() },
+            from: QuestionRef {
+                round: from_round.get_untracked(),
+                number: from_number.get_untracked(),
+            },
+            to: QuestionRef {
+                round: to_round.get_untracked(),
+                number: to_number.get_untracked(),
+            },
         });
         on_change.run(r);
     };
@@ -95,7 +119,18 @@ pub fn RangePicker(
         }
         on_change.run(r);
     };
-    let span_count = move |s: Span| questions.with(|q| resolve_range(q, &RangeSpec { spans: vec![s], rounds: vec![] }).len());
+    let span_count = move |s: Span| {
+        questions.with(|q| {
+            resolve_range(
+                q,
+                &RangeSpec {
+                    spans: vec![s],
+                    rounds: vec![],
+                },
+            )
+            .len()
+        })
+    };
 
     let round_buttons = move |list: Vec<i64>| {
         view! {

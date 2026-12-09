@@ -29,7 +29,10 @@ pub fn sanitize_draft(value: &Value) -> Option<Draft> {
     if ids.is_empty() || !ids.iter().all(Value::is_string) {
         return None;
     }
-    let question_ids: Vec<String> = ids.iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    let question_ids: Vec<String> = ids
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
     let phase = match str_of(q.get("phase"))? {
         "answering" => QuizPhase::Answering,
         "grading" => QuizPhase::Grading,
@@ -40,14 +43,24 @@ pub fn sanitize_draft(value: &Value) -> Option<Draft> {
     let started_at = str_of(q.get("startedAt"))?.to_string();
     let n = question_ids.len();
     let arr = |k: &str| q.get(k).and_then(Value::as_array);
-    let mut grades: Vec<Option<bool>> =
-        (0..n).map(|i| arr("grades").and_then(|g| g.get(i)).and_then(Value::as_bool)).collect();
+    let mut grades: Vec<Option<bool>> = (0..n)
+        .map(|i| {
+            arr("grades")
+                .and_then(|g| g.get(i))
+                .and_then(Value::as_bool)
+        })
+        .collect();
     let index = int_of(q.get("index")).map_or(0, |i| i.clamp(0, n as i64 - 1) as usize);
     let mut revealed: Option<Vec<bool>> = arr("revealed").map(|r| {
-        (0..n).map(|i| r.get(i).and_then(Value::as_bool) == Some(true) || grades[i].is_some()).collect()
+        (0..n)
+            .map(|i| r.get(i).and_then(Value::as_bool) == Some(true) || grades[i].is_some())
+            .collect()
     });
-    let gave_up: Option<Vec<bool>> =
-        arr("gaveUp").map(|g| (0..n).map(|i| g.get(i).and_then(Value::as_bool) == Some(true)).collect());
+    let gave_up: Option<Vec<bool>> = arr("gaveUp").map(|g| {
+        (0..n)
+            .map(|i| g.get(i).and_then(Value::as_bool) == Some(true))
+            .collect()
+    });
     if let Some(g) = &gave_up {
         for (i, x) in g.iter().enumerate() {
             if *x {
@@ -73,7 +86,9 @@ pub fn sanitize_draft(value: &Value) -> Option<Draft> {
     };
     let inks_v = d.get("inks").and_then(Value::as_array);
     Some(Draft {
-        inks: (0..n).map(|i| sanitize_ops(inks_v.and_then(|a| a.get(i)))).collect(),
+        inks: (0..n)
+            .map(|i| sanitize_ops(inks_v.and_then(|a| a.get(i))))
+            .collect(),
         quiz,
         saved_at: str_of(d.get("savedAt")).unwrap_or_default().to_string(),
     })
@@ -116,7 +131,11 @@ pub fn sanitize_vocab_draft(value: &Value) -> Option<VocabDraft> {
     let d = sanitize_draft(value)?;
     let v = value.as_object()?;
     let r = v.get("range").and_then(Value::as_object);
-    let num = |k: &str| r.and_then(|r| r.get(k)).and_then(|x| int_of(Some(x)).or_else(|| x.as_str().and_then(|s| s.trim().parse().ok())));
+    let num = |k: &str| {
+        r.and_then(|r| r.get(k)).and_then(|x| {
+            int_of(Some(x)).or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))
+        })
+    };
     let range = match (num("from"), num("to")) {
         (Some(from), Some(to)) if from >= 1 && from <= to => VocabRange { from, to },
         _ => VocabRange { from: 1, to: 1 },
@@ -124,11 +143,35 @@ pub fn sanitize_vocab_draft(value: &Value) -> Option<VocabDraft> {
     let n = d.quiz.question_ids.len();
     let arr = |k: &str| v.get(k).and_then(Value::as_array);
     let methods = (0..n)
-        .map(|i| if arr("methods").and_then(|a| a.get(i)).and_then(Value::as_str) == Some("type") { InputMethod::Type } else { InputMethod::Ink })
+        .map(|i| {
+            if arr("methods")
+                .and_then(|a| a.get(i))
+                .and_then(Value::as_str)
+                == Some("type")
+            {
+                InputMethod::Type
+            } else {
+                InputMethod::Ink
+            }
+        })
         .collect();
-    let typed = (0..n).map(|i| arr("typed").and_then(|a| a.get(i)).and_then(Value::as_str).unwrap_or("").to_string()).collect();
+    let typed = (0..n)
+        .map(|i| {
+            arr("typed")
+                .and_then(|a| a.get(i))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect();
     let kinds: Vec<TestKind> = (0..n)
-        .map(|i| arr("kinds").and_then(|a| a.get(i)).and_then(Value::as_str).and_then(TestKind::parse).unwrap_or(TestKind::Tfill))
+        .map(|i| {
+            arr("kinds")
+                .and_then(|a| a.get(i))
+                .and_then(Value::as_str)
+                .and_then(TestKind::parse)
+                .unwrap_or(TestKind::Tfill)
+        })
         .collect();
     let choices = (0..n)
         .map(|i| {
@@ -139,13 +182,21 @@ pub fn sanitize_vocab_draft(value: &Value) -> Option<VocabDraft> {
                 .unwrap_or_default()
         })
         .collect();
-    let paper_mode = match v.get("paperMode").and_then(Value::as_str).and_then(TestMode::parse) {
+    let paper_mode = match v
+        .get("paperMode")
+        .and_then(Value::as_str)
+        .and_then(TestMode::parse)
+    {
         Some(m) => m,
         None if kinds.iter().all(|k| *k == kinds[0]) => TestMode::Kind(kinds[0]),
         None => TestMode::Exam,
     };
     let sheet = sanitize_sheet(v.get("sheet"), n);
-    let page_ink = if sheet.is_some() { sanitize_ops(v.get("pageInk")) } else { vec![] };
+    let page_ink = if sheet.is_some() {
+        sanitize_ops(v.get("pageInk"))
+    } else {
+        vec![]
+    };
     let _ = bool_of;
     Some(VocabDraft {
         quiz: d.quiz,

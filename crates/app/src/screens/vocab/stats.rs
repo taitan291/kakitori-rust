@@ -12,7 +12,8 @@ use kakitori_core::vocab::modes::{TestMode, VocabMode, mode_info};
 use kakitori_core::vocab::paper::build_paper;
 use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::stats::{
-    VocabItem, matches_word, stats_by_block, stats_by_mode, stats_by_test, stats_by_word, vocab_items, vocab_sections, weak_vocab,
+    VocabItem, matches_word, stats_by_block, stats_by_mode, stats_by_test, stats_by_word,
+    vocab_items, vocab_sections, weak_vocab,
 };
 use kakitori_core::vocab::words::{Word, blank_info};
 use leptos::prelude::*;
@@ -48,11 +49,18 @@ fn matches(item: &VocabItem, q: &str) -> bool {
 
 fn range_of(ws: &[Word]) -> VocabRange {
     let ns = ws.iter().map(|w| w.n);
-    VocabRange { from: ns.clone().min().unwrap_or(0), to: ns.max().unwrap_or(0) }
+    VocabRange {
+        from: ns.clone().min().unwrap_or(0),
+        to: ns.max().unwrap_or(0),
+    }
 }
 
 fn rate_or_dash(total: usize, rate: f64) -> String {
-    if total > 0 { format_rate(rate) } else { "—".into() }
+    if total > 0 {
+        format_rate(rate)
+    } else {
+        "—".into()
+    }
 }
 
 #[component]
@@ -60,37 +68,84 @@ pub fn StatsScreen() -> impl IntoView {
     let w = words();
     let h = vocab_history();
     let selection = Memo::new(move |_| w.selected());
-    let ids = Memo::new(move |_| selection.with(|s| s.words.iter().map(|w| w.n.to_string()).collect::<Vec<_>>()));
+    let ids = Memo::new(move |_| {
+        selection.with(|s| s.words.iter().map(|w| w.n.to_string()).collect::<Vec<_>>())
+    });
     let id_set = Memo::new(move |_| ids.with(|i| i.iter().cloned().collect::<HashSet<String>>()));
     let tried = Memo::new(move |_| h.attempts.with(|a| tried_ids(a)));
     let by_word = Memo::new(move |_| h.attempts.with(|a| w.list.with(|l| stats_by_word(a, l))));
-    let progress = Memo::new(move |_| ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
-    let items = Memo::new(move |_| selection.with(|s| by_word.with(|b| h.review.with(|r| vocab_items(&s.words, b, r)))));
+    let progress =
+        Memo::new(move |_| ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
+    let items = Memo::new(move |_| {
+        selection.with(|s| by_word.with(|b| h.review.with(|r| vocab_items(&s.words, b, r))))
+    });
     let weak = Memo::new(move |_| items.with(|i| weak_vocab(i, WEAK_MIN_ATTEMPTS)));
-    let answered = Memo::new(move |_| id_set.with(|set| h.attempts.with(|a| tally(a.iter().filter(|x| set.contains(&x.question_id)).map(|x| x.correct)))));
-    let nights = Memo::new(move |_| id_set.with(|set| h.attempts.with(|a| nights_of(a, GRADUATE_STREAK, Some(set), 7))));
+    let answered = Memo::new(move |_| {
+        id_set.with(|set| {
+            h.attempts.with(|a| {
+                tally(
+                    a.iter()
+                        .filter(|x| set.contains(&x.question_id))
+                        .map(|x| x.correct),
+                )
+            })
+        })
+    });
+    let nights = Memo::new(move |_| {
+        id_set.with(|set| {
+            h.attempts
+                .with(|a| nights_of(a, GRADUATE_STREAK, Some(set), 7))
+        })
+    });
     let sections = Memo::new(move |_| {
         let picks = vocab_settings().with(|s| s.picks.clone());
-        selection.with(|s| tried.with(|t| h.review.with(|r| vocab_sections(&s.words, &s.tests, picks.as_ref(), t, r))))
+        selection.with(|s| {
+            tried.with(|t| {
+                h.review
+                    .with(|r| vocab_sections(&s.words, &s.tests, picks.as_ref(), t, r))
+            })
+        })
     });
 
     // くわしく（すべての記録）
     let blocks = Memo::new(move |_| {
-        h.attempts.with(|a| w.list.with(|l| stats_by_block(a, l, 100).into_iter().filter(|b| b.tally.total > 0).collect::<Vec<_>>()))
+        h.attempts.with(|a| {
+            w.list.with(|l| {
+                stats_by_block(a, l, 100)
+                    .into_iter()
+                    .filter(|b| b.tally.total > 0)
+                    .collect::<Vec<_>>()
+            })
+        })
     });
     let modes = Memo::new(move |_| h.attempts.with(|a| stats_by_mode(a)));
     let by_test = Memo::new(move |_| h.attempts.with(|a| w.tests.with(|t| stats_by_test(a, t))));
 
-    let to_words = move |list: &[String]| list.iter().filter_map(|id| w.get_untracked(id)).collect::<Vec<Word>>();
+    let to_words = move |list: &[String]| {
+        list.iter()
+            .filter_map(|id| w.get_untracked(id))
+            .collect::<Vec<Word>>()
+    };
 
     // 選んだ単語で小テスト形式のテストをする（例文に語がある単語から10問）
     let start = move |list: Vec<String>, review: bool| {
-        let ws: Vec<Word> = to_words(&list).into_iter().filter(|x| blank_info(x).is_some()).collect();
+        let ws: Vec<Word> = to_words(&list)
+            .into_iter()
+            .filter(|x| blank_info(x).is_some())
+            .collect();
         if ws.is_empty() {
             return;
         }
         let (range_words, lbl) = selection.with_untracked(|s| (s.words.clone(), s.label.clone()));
-        let paper = w.list.with_untracked(|all| build_paper(TestMode::Exam, &shuffle(&ws, &mut MathRandom), &range_words, all, &mut MathRandom));
+        let paper = w.list.with_untracked(|all| {
+            build_paper(
+                TestMode::Exam,
+                &shuffle(&ws, &mut MathRandom),
+                &range_words,
+                all,
+                &mut MathRandom,
+            )
+        });
         let range = range_of(&ws);
         spawn(async move {
             let sheet = make_sheet(&paper, &lbl).await;

@@ -13,13 +13,19 @@ addresses = ["127.0.0.1"]
 port = 8080
 
 [watch]
-ignore = ["public/data", "e2e", "dist", "target"]
+ignore = ["public/data", "e2e", "dist", "target", "functions"]
 
 # 問題データを public/data/ に用意して検査する（本物がなければ見本）
 [[hooks]]
 stage = "pre_build"
 command = "cargo"
 command_arguments = ["run", "--quiet", "--release", "-p", "kakitori-build", "--", "data"]
+
+# ログインの判断（crates/auth）を WebAssembly にして functions/lib/ に置く（Cloudflare Pages Functions 用）
+[[hooks]]
+stage = "pre_build"
+command = "cargo"
+command_arguments = ["run", "--quiet", "--release", "-p", "kakitori-build", "--", "auth"]
 
 # フォントを使う文字だけに減らし、オフライン用の sw.js を作る
 [[hooks]]

@@ -64,7 +64,9 @@ fn radix36(mut n: u64) -> String {
 /// 何ミリ秒か後に一度だけ呼ぶ。戻り値は止めるための番号
 pub fn set_timeout(ms: i32, f: impl FnOnce() + 'static) -> i32 {
     let cb = Closure::once_into_js(f);
-    window().set_timeout_with_callback_and_timeout_and_arguments_0(cb.unchecked_ref(), ms).unwrap_or(0)
+    window()
+        .set_timeout_with_callback_and_timeout_and_arguments_0(cb.unchecked_ref(), ms)
+        .unwrap_or(0)
 }
 
 pub fn clear_timeout(id: i32) {
@@ -74,7 +76,9 @@ pub fn clear_timeout(id: i32) {
 /// 一定の間隔で呼ぶ
 pub fn set_interval(ms: i32, f: impl FnMut() + 'static) -> i32 {
     let cb = Closure::<dyn FnMut()>::new(f);
-    let id = window().set_interval_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), ms).unwrap_or(0);
+    let id = window()
+        .set_interval_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), ms)
+        .unwrap_or(0);
     cb.forget();
     id
 }
@@ -82,7 +86,9 @@ pub fn set_interval(ms: i32, f: impl FnMut() + 'static) -> i32 {
 /// 次の描画の前に一度だけ呼ぶ
 pub fn request_animation_frame(f: impl FnOnce() + 'static) -> i32 {
     let cb = Closure::once_into_js(f);
-    window().request_animation_frame(cb.unchecked_ref()).unwrap_or(0)
+    window()
+        .request_animation_frame(cb.unchecked_ref())
+        .unwrap_or(0)
 }
 
 pub fn cancel_animation_frame(id: i32) {
@@ -150,13 +156,20 @@ pub fn should_ignore_key(e: &web_sys::KeyboardEvent, allow_modifiers: bool) -> b
     if !allow_modifiers && (e.ctrl_key() || e.meta_key() || e.alt_key()) {
         return true;
     }
-    if let Some(t) = e.target().and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok()) {
+    if let Some(t) = e
+        .target()
+        .and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok())
+    {
         let tag = t.tag_name();
         if tag == "INPUT" || tag == "SELECT" || tag == "TEXTAREA" || t.is_content_editable() {
             return true;
         }
     }
-    document().query_selector("[role=\"dialog\"]").ok().flatten().is_some()
+    document()
+        .query_selector("[role=\"dialog\"]")
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,8 +199,10 @@ pub fn on_window_keydown(f: impl FnMut(web_sys::KeyboardEvent) + 'static) {
 }
 
 /// window にイベントの受け口を付ける。今の画面（持ち主）が消えたときに外す
-pub fn on_window_event<E: leptos::ev::EventDescriptor + 'static>(event: E, f: impl FnMut(E::EventType) + 'static)
-where
+pub fn on_window_event<E: leptos::ev::EventDescriptor + 'static>(
+    event: E,
+    f: impl FnMut(E::EventType) + 'static,
+) where
     E::EventType: JsCast,
 {
     let f = std::cell::RefCell::new(f);
@@ -197,7 +212,9 @@ where
 
 /// ファイルをダウンロードさせる
 pub fn download_blob(blob: &web_sys::Blob, name: &str) {
-    let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else { return };
+    let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else {
+        return;
+    };
     let doc = document();
     if let Ok(a) = doc.create_element("a")
         && let Ok(a) = a.dyn_into::<web_sys::HtmlAnchorElement>()
@@ -247,17 +264,33 @@ pub fn is_ios() -> bool {
 
 /// ホーム画面に追加して開いているか
 pub fn is_standalone() -> bool {
-    let mq = window().match_media("(display-mode: standalone)").ok().flatten().map(|m| m.matches()).unwrap_or(false);
+    let mq = window()
+        .match_media("(display-mode: standalone)")
+        .ok()
+        .flatten()
+        .map(|m| m.matches())
+        .unwrap_or(false);
     let nav = window().navigator();
-    mq || Reflect::get(&nav, &"standalone".into()).ok().and_then(|v| v.as_bool()) == Some(true)
+    mq || Reflect::get(&nav, &"standalone".into())
+        .ok()
+        .and_then(|v| v.as_bool())
+        == Some(true)
 }
 
 /// イベントの受け口を passive: false で付ける（preventDefault するため）。今の画面（持ち主）が消えたときに外す
-pub fn on_event_nonpassive(target: web_sys::EventTarget, name: &'static str, f: impl FnMut(web_sys::Event) + 'static) {
+pub fn on_event_nonpassive(
+    target: web_sys::EventTarget,
+    name: &'static str,
+    f: impl FnMut(web_sys::Event) + 'static,
+) {
     let cb = Closure::<dyn FnMut(web_sys::Event)>::new(f);
     let opts = web_sys::AddEventListenerOptions::new();
     opts.set_passive(false);
-    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(name, cb.as_ref().unchecked_ref(), &opts);
+    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(
+        name,
+        cb.as_ref().unchecked_ref(),
+        &opts,
+    );
     let keep = leptos::prelude::StoredValue::new_local(Some((target, cb)));
     leptos::prelude::on_cleanup(move || {
         use leptos::prelude::UpdateValue;

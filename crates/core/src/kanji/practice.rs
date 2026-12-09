@@ -36,7 +36,15 @@ pub fn practice_questions(
     }
     let ids: HashSet<&str> = match source {
         PracticeSource::Review => review.ids().collect(),
-        _ => stats.iter().filter(|s| s.tally.wrong > 0).map(|s| s.tally.question_id.as_str()).collect(),
+        _ => stats
+            .iter()
+            .filter(|s| s.tally.wrong > 0)
+            .map(|s| s.tally.question_id.as_str())
+            .collect(),
     };
-    questions.iter().filter(|q| ids.contains(q.id.as_str())).cloned().collect()
+    questions
+        .iter()
+        .filter(|q| ids.contains(q.id.as_str()))
+        .cloned()
+        .collect()
 }

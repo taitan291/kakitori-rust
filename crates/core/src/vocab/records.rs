@@ -68,13 +68,18 @@ pub fn is_vocab_attempt(v: &Value) -> bool {
     non_empty_str(o.get("id")).is_some()
         && non_empty_str(o.get("questionId")).is_some()
         && non_empty_str(o.get("sessionId")).is_some()
-        && o.get("mode").and_then(Value::as_str).and_then(VocabMode::parse).is_some()
+        && o.get("mode")
+            .and_then(Value::as_str)
+            .and_then(VocabMode::parse)
+            .is_some()
         && o.get("correct").is_some_and(Value::is_boolean)
         && non_empty_str(o.get("answeredAt")).is_some_and(|s| parse_date_ms(s).is_some())
 }
 
 pub fn is_vocab_range(v: Option<&Value>) -> bool {
-    let Some(o) = v.and_then(Value::as_object) else { return false };
+    let Some(o) = v.and_then(Value::as_object) else {
+        return false;
+    };
     match (int_of(o.get("from")), int_of(o.get("to"))) {
         (Some(f), Some(t)) => f >= 1 && f <= t,
         _ => false,
@@ -85,7 +90,10 @@ pub fn is_vocab_session(v: &Value) -> bool {
     let Some(o) = v.as_object() else { return false };
     non_empty_str(o.get("id")).is_some()
         && non_empty_str(o.get("startedAt")).is_some()
-        && o.get("mode").and_then(Value::as_str).and_then(VocabMode::parse).is_some()
+        && o.get("mode")
+            .and_then(Value::as_str)
+            .and_then(VocabMode::parse)
+            .is_some()
         && o.get("count").is_some_and(Value::is_number)
         && is_vocab_range(o.get("range"))
         && o.get("review").is_some_and(Value::is_boolean)
@@ -96,7 +104,11 @@ pub fn parse_range_input(from_text: &str, to_text: &str, max: i64) -> Result<Voc
     let num = |s: &str| {
         let t = nfkc(s);
         let t = js_trim(&t);
-        if is_ascii_digits(t) { t.parse::<i64>().ok() } else { None }
+        if is_ascii_digits(t) {
+            t.parse::<i64>().ok()
+        } else {
+            None
+        }
     };
     if js_trim(from_text).is_empty() || js_trim(to_text).is_empty() {
         return Err("開始番号と終了番号を入力してください".into());
@@ -115,11 +127,15 @@ pub fn parse_range_input(from_text: &str, to_text: &str, max: i64) -> Result<Voc
 
 /// 保存していた範囲を、今のデータに合わせて直す。合わなければ初期値（1〜25）
 pub fn sanitize_vocab_range(v: Option<VocabRange>, max: i64) -> VocabRange {
-    let fallback = VocabRange { from: 1, to: 25.min(max.max(1)) };
+    let fallback = VocabRange {
+        from: 1,
+        to: 25.min(max.max(1)),
+    };
     match v {
-        Some(r) if r.from >= 1 && r.from <= r.to && max >= 1 && r.from <= max => {
-            VocabRange { from: r.from, to: r.to.min(max) }
-        }
+        Some(r) if r.from >= 1 && r.from <= r.to && max >= 1 && r.from <= max => VocabRange {
+            from: r.from,
+            to: r.to.min(max),
+        },
         _ => fallback,
     }
 }

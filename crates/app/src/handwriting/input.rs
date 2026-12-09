@@ -61,7 +61,11 @@ pub struct InputGuard {
 impl Drop for InputGuard {
     fn drop(&mut self) {
         for (name, f, capture) in &self.listeners {
-            let _ = self.canvas.remove_event_listener_with_callback_and_bool(name, f.as_ref().unchecked_ref(), *capture);
+            let _ = self.canvas.remove_event_listener_with_callback_and_bool(
+                name,
+                f.as_ref().unchecked_ref(),
+                *capture,
+            );
         }
     }
 }
@@ -85,7 +89,12 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
         move |e: &PointerEvent| {
             let r = cv.get_bounding_client_rect();
             let w = if r.width() > 0.0 { r.width() } else { 1.0 };
-            let mut pt = normalize_point(e.client_x() as f64 - r.left(), e.client_y() as f64 - r.top(), w, (o.max_y)());
+            let mut pt = normalize_point(
+                e.client_x() as f64 - r.left(),
+                e.client_y() as f64 - r.top(),
+                w,
+                (o.max_y)(),
+            );
             // 筆圧はペンのときだけ使う（マウスや指は決まった値なので、速さから決める）
             if e.pointer_type() == "pen" && e.pressure() > 0.0 {
                 pt.p = Some(e.pressure() as f64);
@@ -103,21 +112,27 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
     let capture = Rc::new(capture);
     let center = |s: &State| {
         let n = s.touches.len().max(1) as f64;
-        let (x, y) = s.touches.values().fold((0.0, 0.0), |a, t| (a.0 + t.0, a.1 + t.1));
+        let (x, y) = s
+            .touches
+            .values()
+            .fold((0.0, 0.0), |a, t| (a.0 + t.0, a.1 + t.1));
         (x / n, y / n)
     };
 
     let down = {
         let (o, st, to_point, capture) = (o.clone(), st.clone(), to_point.clone(), capture.clone());
         move |e: Event| {
-            let Ok(e) = e.dyn_into::<PointerEvent>() else { return };
+            let Ok(e) = e.dyn_into::<PointerEvent>() else {
+                return;
+            };
             e.prevent_default();
             let mut s = st.borrow_mut();
             let g = o.gestures.as_ref();
             if let Some(g) = g
                 && e.pointer_type() == "touch"
             {
-                s.touches.insert(e.pointer_id(), (e.client_x() as f64, e.client_y() as f64));
+                s.touches
+                    .insert(e.pointer_id(), (e.client_x() as f64, e.client_y() as f64));
                 if s.touches.len() >= 2 {
                     // 2本目の指: 書きかけの線を捨てて、2本指で紙面を動かす（拡大・縮小はしない）
                     if s.current.take().is_some() {
@@ -154,7 +169,11 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
             s.mode = Mode::Draw;
             s.pointer_id = Some(e.pointer_id());
             capture(&e);
-            let op = StrokeOp { tool: (o.get_tool)(), width: (o.get_width)(), points: vec![to_point(&e)] };
+            let op = StrokeOp {
+                tool: (o.get_tool)(),
+                width: (o.get_width)(),
+                points: vec![to_point(&e)],
+            };
             s.current = Some(op);
             let cur = s.current.clone().unwrap();
             drop(s);
@@ -165,11 +184,14 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
     let mv = {
         let (o, st, to_point) = (o.clone(), st.clone(), to_point.clone());
         move |e: Event| {
-            let Ok(e) = e.dyn_into::<PointerEvent>() else { return };
+            let Ok(e) = e.dyn_into::<PointerEvent>() else {
+                return;
+            };
             let mut s = st.borrow_mut();
             let g = o.gestures.as_ref();
             if g.is_some() && s.touches.contains_key(&e.pointer_id()) {
-                s.touches.insert(e.pointer_id(), (e.client_x() as f64, e.client_y() as f64));
+                s.touches
+                    .insert(e.pointer_id(), (e.client_x() as f64, e.client_y() as f64));
             }
             if let Some(g) = g {
                 if s.mode == Mode::Two {
@@ -179,7 +201,8 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
                     }
                     let c = center(&s);
                     // 指の数が変わったときは中心が跳ぶので、動かさずに合わせ直す
-                    let pan = (s.touches.len() == s.last_count).then(|| (s.last_center.0 - c.0, s.last_center.1 - c.1));
+                    let pan = (s.touches.len() == s.last_count)
+                        .then(|| (s.last_center.0 - c.0, s.last_center.1 - c.1));
                     s.last_center = c;
                     s.last_count = s.touches.len();
                     drop(s);
@@ -223,7 +246,9 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
     let up = {
         let (o, st) = (o.clone(), st.clone());
         move |e: Event| {
-            let Ok(e) = e.dyn_into::<PointerEvent>() else { return };
+            let Ok(e) = e.dyn_into::<PointerEvent>() else {
+                return;
+            };
             let mut s = st.borrow_mut();
             s.touches.remove(&e.pointer_id());
             if s.mode == Mode::Two {
@@ -255,14 +280,26 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
     let mut listeners: Vec<(&'static str, Closure<dyn FnMut(Event)>, bool)> = vec![
         ("pointerdown", Closure::new(down), false),
         ("pointermove", Closure::new(mv), false),
-        ("pointerup", Closure::new(move |e| (up.borrow_mut())(e)), false),
-        ("pointercancel", Closure::new(move |e| (up2.borrow_mut())(e)), false),
+        (
+            "pointerup",
+            Closure::new(move |e| (up.borrow_mut())(e)),
+            false,
+        ),
+        (
+            "pointercancel",
+            Closure::new(move |e| (up2.borrow_mut())(e)),
+            false,
+        ),
     ];
     for name in ["contextmenu", "selectstart", "gesturestart"] {
         listeners.push((name, Closure::new(|e: Event| e.prevent_default()), false));
     }
     for (name, f, capture) in &listeners {
-        let _ = canvas.add_event_listener_with_callback_and_bool(name, f.as_ref().unchecked_ref(), *capture);
+        let _ = canvas.add_event_listener_with_callback_and_bool(
+            name,
+            f.as_ref().unchecked_ref(),
+            *capture,
+        );
     }
     // iOS Safari: 長押しの拡大鏡・ダブルタップ拡大・ピンチを止める
     let opts = AddEventListenerOptions::new();
@@ -275,8 +312,15 @@ pub fn attach_input(canvas: &HtmlCanvasElement, o: InputOptions) -> InputGuard {
                 t.prevent_default();
             }
         });
-        let _ = canvas.add_event_listener_with_callback_and_add_event_listener_options(name, f.as_ref().unchecked_ref(), &opts);
+        let _ = canvas.add_event_listener_with_callback_and_add_event_listener_options(
+            name,
+            f.as_ref().unchecked_ref(),
+            &opts,
+        );
         listeners.push((name, f, false));
     }
-    InputGuard { canvas: canvas.clone(), listeners }
+    InputGuard {
+        canvas: canvas.clone(),
+        listeners,
+    }
 }

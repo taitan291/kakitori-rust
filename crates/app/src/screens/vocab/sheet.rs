@@ -5,7 +5,9 @@ use kakitori_core::pdf::{A4_WIDTH_PT, PdfImagePage, make_image_pdf};
 use kakitori_core::platform::local_parts;
 use kakitori_core::vocab::paper::VocabPaper;
 use kakitori_core::vocab::records::VocabRange;
-use kakitori_core::vocab::sheet::{SHEET_FONT, SheetInput, SheetItem, SheetLayout, SheetRect, approx_measure, layout_sheet};
+use kakitori_core::vocab::sheet::{
+    SHEET_FONT, SheetInput, SheetItem, SheetLayout, SheetRect, approx_measure, layout_sheet,
+};
 use leptos::prelude::WithUntracked;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -25,11 +27,18 @@ pub fn font_of(size: f64, bold: bool) -> String {
 }
 
 fn new_canvas() -> Option<HtmlCanvasElement> {
-    document().create_element("canvas").ok()?.dyn_into::<HtmlCanvasElement>().ok()
+    document()
+        .create_element("canvas")
+        .ok()?
+        .dyn_into::<HtmlCanvasElement>()
+        .ok()
 }
 
 fn ctx_2d(c: &HtmlCanvasElement) -> Option<CanvasRenderingContext2d> {
-    c.get_context("2d").ok()??.dyn_into::<CanvasRenderingContext2d>().ok()
+    c.get_context("2d")
+        .ok()??
+        .dyn_into::<CanvasRenderingContext2d>()
+        .ok()
 }
 
 /// canvas の measureText で文字の幅を測る。canvas が使えなければ近似
@@ -40,14 +49,22 @@ pub fn canvas_measure() -> Box<dyn Fn(&str, f64, bool) -> f64> {
     // 小さい値では丸めの誤差が大きいので、100 倍の大きさで測る
     Box::new(move |text, size, bold| {
         ctx.set_font(&font_of(size * 100.0, bold));
-        ctx.measure_text(text).map(|m| m.width() / 100.0).unwrap_or_else(|_| approx_measure(text, size, bold))
+        ctx.measure_text(text)
+            .map(|m| m.width() / 100.0)
+            .unwrap_or_else(|_| approx_measure(text, size, bold))
     })
 }
 
 /// 紙面で使う文字のフォント（同梱の Noto Sans JP は文字の範囲ごとに分かれている）を読み込む
 pub async fn load_sheet_fonts(text: &str) {
-    let Ok(fonts) = js_sys::Reflect::get(&document(), &"fonts".into()) else { return };
-    let Ok(load) = js_sys::Reflect::get(&fonts, &"load".into()).and_then(|f| f.dyn_into::<js_sys::Function>()) else { return };
+    let Ok(fonts) = js_sys::Reflect::get(&document(), &"fonts".into()) else {
+        return;
+    };
+    let Ok(load) =
+        js_sys::Reflect::get(&fonts, &"load".into()).and_then(|f| f.dyn_into::<js_sys::Function>())
+    else {
+        return;
+    };
     let mut waits = Vec::new();
     for bold in [false, true] {
         if let Ok(p) = load.call2(&fonts, &font_of(16.0, bold).into(), &text.into()) {
@@ -71,14 +88,28 @@ pub fn fit_answer(text: &str, r: &SheetRect, measure: &dyn Fn(&str, f64, bool) -
 }
 
 /// 紙面を描く。px は紙の幅の画素数。answers は赤で書く答え（問題の順）
-pub fn draw_sheet(ctx: &CanvasRenderingContext2d, layout: &SheetLayout, px: f64, answers: Option<&[String]>) {
+pub fn draw_sheet(
+    ctx: &CanvasRenderingContext2d,
+    layout: &SheetLayout,
+    px: f64,
+    answers: Option<&[String]>,
+) {
     ctx.save();
     ctx.set_fill_style_str("#ffffff");
     ctx.fill_rect(0.0, 0.0, px, layout.height * px);
     ctx.set_text_baseline("alphabetic");
     for it in &layout.items {
         match it {
-            SheetItem::Text { x, y, text, size, bold, underline, right, gray } => {
+            SheetItem::Text {
+                x,
+                y,
+                text,
+                size,
+                bold,
+                underline,
+                right,
+                gray,
+            } => {
                 ctx.set_font(&font_of(size * px, *bold));
                 ctx.set_fill_style_str(if *gray { GRAY } else { INK });
                 ctx.set_text_align(if *right { "right" } else { "left" });
@@ -101,7 +132,13 @@ pub fn draw_sheet(ctx: &CanvasRenderingContext2d, layout: &SheetLayout, px: f64,
                 ctx.stroke_rect(x * px, y * px, w * px, h * px);
                 let _ = ctx.set_line_dash(&js_sys::Array::new());
             }
-            SheetItem::Line { x1, y1, x2, y2, gray } => {
+            SheetItem::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                gray,
+            } => {
                 ctx.set_stroke_style_str(if *gray { "#a8a29e" } else { INK });
                 ctx.set_line_width((px * 0.001).max(1.0));
                 ctx.begin_path();
@@ -116,10 +153,16 @@ pub fn draw_sheet(ctx: &CanvasRenderingContext2d, layout: &SheetLayout, px: f64,
         ctx.set_fill_style_str(ANSWER_COLOR);
         ctx.set_text_align("center");
         for (i, r) in layout.answers.iter().enumerate() {
-            let Some(text) = answers.get(i).filter(|t| !t.is_empty()) else { continue };
+            let Some(text) = answers.get(i).filter(|t| !t.is_empty()) else {
+                continue;
+            };
             let size = fit_answer(text, r, &*measure);
             ctx.set_font(&font_of(size * px, true));
-            let _ = ctx.fill_text(text, (r.x + r.w / 2.0) * px, (r.y + r.h / 2.0 + size * 0.36) * px);
+            let _ = ctx.fill_text(
+                text,
+                (r.x + r.w / 2.0) * px,
+                (r.y + r.h / 2.0 + size * 0.36) * px,
+            );
         }
     }
     ctx.restore();
@@ -133,17 +176,41 @@ async fn to_jpeg(canvas: &HtmlCanvasElement) -> Result<Vec<u8>, String> {
         let cb = Closure::once_into_js(move |blob: JsValue| {
             let _ = resolve.call1(&JsValue::NULL, &blob);
         });
-        let _ = canvas.to_blob_with_type_and_encoder_options(cb.unchecked_ref(), "image/jpeg", &JsValue::from(0.9));
+        let _ = canvas.to_blob_with_type_and_encoder_options(
+            cb.unchecked_ref(),
+            "image/jpeg",
+            &JsValue::from(0.9),
+        );
     });
-    let blob = JsFuture::from(promise).await.map_err(|_| "画像を作れませんでした".to_string())?;
-    let blob: web_sys::Blob = blob.dyn_into().map_err(|_| "画像を作れませんでした".to_string())?;
-    let buf = JsFuture::from(blob.array_buffer()).await.map_err(|_| "画像を作れませんでした".to_string())?;
+    let blob = JsFuture::from(promise)
+        .await
+        .map_err(|_| "画像を作れませんでした".to_string())?;
+    let blob: web_sys::Blob = blob
+        .dyn_into()
+        .map_err(|_| "画像を作れませんでした".to_string())?;
+    let buf = JsFuture::from(blob.array_buffer())
+        .await
+        .map_err(|_| "画像を作れませんでした".to_string())?;
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
 /// 紙面（と手書き・答え）を PDF にする
-pub async fn sheet_pdf(layout: &SheetLayout, answers: Option<&[String]>, ink: Option<&[Op]>) -> Result<Vec<u8>, String> {
-    let mut texts: String = layout.items.iter().filter_map(|it| if let SheetItem::Text { text, .. } = it { Some(text.as_str()) } else { None }).collect();
+pub async fn sheet_pdf(
+    layout: &SheetLayout,
+    answers: Option<&[String]>,
+    ink: Option<&[Op]>,
+) -> Result<Vec<u8>, String> {
+    let mut texts: String = layout
+        .items
+        .iter()
+        .filter_map(|it| {
+            if let SheetItem::Text { text, .. } = it {
+                Some(text.as_str())
+            } else {
+                None
+            }
+        })
+        .collect();
     if let Some(a) = answers {
         texts.extend(a.iter().map(String::as_str));
     }
@@ -163,7 +230,14 @@ pub async fn sheet_pdf(layout: &SheetLayout, answers: Option<&[String]>, ink: Op
         }
     }
     let jpeg = to_jpeg(&canvas).await?;
-    Ok(make_image_pdf(&[PdfImagePage { jpeg, width: canvas.width(), height: canvas.height() }], A4_WIDTH_PT))
+    Ok(make_image_pdf(
+        &[PdfImagePage {
+            jpeg,
+            width: canvas.width(),
+            height: canvas.height(),
+        }],
+        A4_WIDTH_PT,
+    ))
 }
 
 /// ダウンロードするファイルの種類
@@ -209,10 +283,21 @@ pub async fn make_sheet(paper: &VocabPaper, subtitle: &str) -> SheetLayout {
     }
     load_sheet_fonts(&text).await;
     // 見出しの下の1行に収まるように切る
-    let sub = if subtitle.chars().count() > 60 { format!("{}…", subtitle.chars().take(59).collect::<String>()) } else { subtitle.to_string() };
+    let sub = if subtitle.chars().count() > 60 {
+        format!("{}…", subtitle.chars().take(59).collect::<String>())
+    } else {
+        subtitle.to_string()
+    };
     let lookup = move |n: i64| w.by_n.with_untracked(|m| m.get(&n).cloned());
     let measure = canvas_measure();
-    layout_sheet(&SheetInput { paper, word: &lookup, subtitle: sub }, &*measure)
+    layout_sheet(
+        &SheetInput {
+            paper,
+            word: &lookup,
+            subtitle: sub,
+        },
+        &*measure,
+    )
 }
 
 /// PDF をダウンロードさせる

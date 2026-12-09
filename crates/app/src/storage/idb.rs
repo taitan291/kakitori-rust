@@ -25,7 +25,12 @@ async fn wait(req: &IdbRequest) -> Result<JsValue> {
         });
         let r = req2.clone();
         let ng = Closure::once_into_js(move |_e: web_sys::Event| {
-            let e = r.error().ok().flatten().map(JsValue::from).unwrap_or_else(|| "IndexedDB のエラー".into());
+            let e = r
+                .error()
+                .ok()
+                .flatten()
+                .map(JsValue::from)
+                .unwrap_or_else(|| "IndexedDB のエラー".into());
             let _ = reject.call1(&JsValue::NULL, &e);
         });
         req2.set_onsuccess(Some(ok.unchecked_ref()));
@@ -43,7 +48,10 @@ async fn done(tx: &IdbTransaction) -> Result<()> {
         });
         let t = tx2.clone();
         let ng = Closure::once_into_js(move |_e: web_sys::Event| {
-            let e = t.error().map(JsValue::from).unwrap_or_else(|| "IndexedDB のトランザクションが止まりました".into());
+            let e = t
+                .error()
+                .map(JsValue::from)
+                .unwrap_or_else(|| "IndexedDB のトランザクションが止まりました".into());
             let _ = reject.call1(&JsValue::NULL, &e);
         });
         let ng2 = ng.clone();
@@ -56,23 +64,32 @@ async fn done(tx: &IdbTransaction) -> Result<()> {
 
 /// 記録用のデータベースを開く。版 1 の形（attempts・sessions・draft）を作る（漢字・英単語で同じ形）
 pub async fn open_records_db(name: &str) -> Result<IdbDatabase> {
-    let factory = window().indexed_db().map_err(err)?.ok_or("IndexedDB が使えません")?;
+    let factory = window()
+        .indexed_db()
+        .map_err(err)?
+        .ok_or("IndexedDB が使えません")?;
     let req: IdbOpenDbRequest = factory.open_with_u32(name, 1).map_err(err)?;
     let r2 = req.clone();
-    let upgrade = Closure::<dyn FnMut(web_sys::IdbVersionChangeEvent)>::new(move |e: web_sys::IdbVersionChangeEvent| {
-        if e.old_version() >= 1.0 {
-            return;
-        }
-        let Ok(db) = r2.result().and_then(|v| v.dyn_into::<IdbDatabase>()) else { return };
-        let params = web_sys::IdbObjectStoreParameters::new();
-        params.set_key_path(&JsValue::from_str("id"));
-        if let Ok(attempts) = db.create_object_store_with_optional_parameters("attempts", &params) {
-            let _ = attempts.create_index_with_str("questionId", "questionId");
-            let _ = attempts.create_index_with_str("answeredAt", "answeredAt");
-        }
-        let _ = db.create_object_store_with_optional_parameters("sessions", &params);
-        let _ = db.create_object_store("draft");
-    });
+    let upgrade = Closure::<dyn FnMut(web_sys::IdbVersionChangeEvent)>::new(
+        move |e: web_sys::IdbVersionChangeEvent| {
+            if e.old_version() >= 1.0 {
+                return;
+            }
+            let Ok(db) = r2.result().and_then(|v| v.dyn_into::<IdbDatabase>()) else {
+                return;
+            };
+            let params = web_sys::IdbObjectStoreParameters::new();
+            params.set_key_path(&JsValue::from_str("id"));
+            if let Ok(attempts) =
+                db.create_object_store_with_optional_parameters("attempts", &params)
+            {
+                let _ = attempts.create_index_with_str("questionId", "questionId");
+                let _ = attempts.create_index_with_str("answeredAt", "answeredAt");
+            }
+            let _ = db.create_object_store_with_optional_parameters("sessions", &params);
+            let _ = db.create_object_store("draft");
+        },
+    );
     req.set_onupgradeneeded(Some(upgrade.as_ref().unchecked_ref()));
     let v = wait(&req).await;
     drop(upgrade);
@@ -112,14 +129,18 @@ pub async fn write(db: &IdbDatabase, stores: &[&str], ops: Vec<Write>) -> Result
     for s in stores {
         names.push(&JsValue::from_str(s));
     }
-    let tx = db.transaction_with_str_sequence_and_mode(&names, IdbTransactionMode::Readwrite).map_err(err)?;
+    let tx = db
+        .transaction_with_str_sequence_and_mode(&names, IdbTransactionMode::Readwrite)
+        .map_err(err)?;
     for op in ops {
         let r = match op {
             Write::Put(s, v) => tx.object_store(s).and_then(|st| st.put(&from_json(&v))),
-            Write::PutKey(s, v, k) => {
-                tx.object_store(s).and_then(|st| st.put_with_key(&from_json(&v), &JsValue::from_str(k)))
-            }
-            Write::Delete(s, k) => tx.object_store(s).and_then(|st| st.delete(&JsValue::from_str(k))),
+            Write::PutKey(s, v, k) => tx
+                .object_store(s)
+                .and_then(|st| st.put_with_key(&from_json(&v), &JsValue::from_str(k))),
+            Write::Delete(s, k) => tx
+                .object_store(s)
+                .and_then(|st| st.delete(&JsValue::from_str(k))),
             Write::Clear(s) => tx.object_store(s).and_then(|st| st.clear()),
         };
         if let Err(e) = r {
