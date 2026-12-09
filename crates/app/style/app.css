@@ -1,2 +1,38 @@
 @import "tailwindcss";
 @source "../src";
+
+@theme {
+  /* 漢字の表示は明朝。縦書きでも字の送りが正しいように日本語のフォントを先に並べる。
+     明朝体のない環境（Linux・Android など）では、同梱のゴシックで出す（ないと縦書きで字が重なる） */
+  --font-serif:
+    "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP",
+    "Noto Sans JP Variable", ui-serif, serif;
+}
+
+html,
+body {
+  height: 100%;
+  background: #fafaf9;
+  color: #1c1917;
+  font-family:
+    "Noto Sans JP Variable", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 縦書き（出題・採点の本文と意味）。行は右から左へ進み、はみ出したら横にスクロールする */
+.tategaki {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-break: strict;
+  max-height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 発音記号。日本語のフォントには IPA の記号がないので、記号を持つ OS のフォントで表示する */
+.ipa {
+  font-family:
+    system-ui, "Segoe UI", "Lucida Grande", "Noto Sans", "DejaVu Sans",
+    sans-serif;
+}

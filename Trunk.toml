@@ -1,0 +1,28 @@
+# Trunk の設定（cargo install trunk、または flake.nix の devShell）
+#   trunk serve   … 開発用サーバー（http://127.0.0.1:8080）
+#   trunk build --release … dist/ に本番用を作る
+[build]
+target = "index.html"
+dist = "dist"
+
+[tools]
+tailwindcss = "4.1.18"
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
+
+[watch]
+ignore = ["public/data", "e2e", "dist", "target"]
+
+# 問題データを public/data/ に用意して検査する（本物がなければ見本）
+[[hooks]]
+stage = "pre_build"
+command = "cargo"
+command_arguments = ["run", "--quiet", "--release", "-p", "kakitori-build", "--", "data"]
+
+# フォントを使う文字だけに減らし、オフライン用の sw.js を作る
+[[hooks]]
+stage = "post_build"
+command = "cargo"
+command_arguments = ["run", "--quiet", "--release", "-p", "kakitori-build", "--", "post-build"]

@@ -6,6 +6,7 @@
 
 pub mod backup;
 pub mod config;
+pub mod data_layout;
 pub mod draft;
 pub mod format;
 pub mod freehand;

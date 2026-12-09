@@ -256,7 +256,7 @@ pub fn GradingFrame(
                     // peek は下の「次の問題」で進むので出さない
                     <button
                         class=format!("{} {}", btn::SMALL, if peek { "invisible" } else { "" })
-                        disabled=move || index.get() >= reach.get()
+                        disabled=move || { index.get() >= reach.get() }
                         on:click=move |_| quiz.go_to(index.get_untracked() as isize + 1)
                     >
                         "次へ"
