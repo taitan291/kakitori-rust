@@ -214,3 +214,10 @@ pub async fn make_sheet(paper: &VocabPaper, subtitle: &str) -> SheetLayout {
     let measure = canvas_measure();
     layout_sheet(&SheetInput { paper, word: &lookup, subtitle: sub }, &*measure)
 }
+
+/// PDF をダウンロードさせる
+pub fn download_pdf(bytes: &[u8], kind: SheetFileKind) {
+    if let Some(b) = crate::dom::bytes_blob(bytes, "application/pdf") {
+        crate::dom::download_blob(&b, &sheet_file_name(kind, js_sys::Date::now()));
+    }
+}

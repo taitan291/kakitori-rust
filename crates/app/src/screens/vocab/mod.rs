@@ -4,6 +4,7 @@ mod answer;
 mod grading;
 mod home;
 mod list;
+mod paper;
 mod parts;
 mod result;
 mod sheet;

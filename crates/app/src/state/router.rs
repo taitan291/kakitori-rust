@@ -110,6 +110,14 @@ pub fn current_untracked() -> Route {
     route_signal().get_untracked()
 }
 
+/// 今の画面を変える。同じ画面なら何もしない（画面を作り直さない）
+fn set_route(route: Route) {
+    let sig = route_signal();
+    if sig.get_untracked() != route {
+        sig.set(route);
+    }
+}
+
 /// 画面を移る。replace なら履歴を増やさない
 pub fn go(route: Route, replace: bool) {
     let hash = route.hash();
@@ -120,13 +128,12 @@ pub fn go(route: Route, replace: bool) {
     } else {
         let _ = window().location().set_hash(&hash);
     }
-    route_signal().set(route);
+    set_route(route);
 }
 
 /// ハッシュが変わったら画面を合わせる（main で1回だけ呼ぶ）
 pub fn listen() {
-    let sig = route_signal();
-    let h = window_event_listener(leptos::ev::hashchange, move |_| sig.set(Route::parse(&location_hash())));
+    let h = window_event_listener(leptos::ev::hashchange, move |_| set_route(Route::parse(&location_hash())));
     std::mem::forget(h);
 }
 

@@ -23,7 +23,7 @@ pub fn HomeScreen() -> impl IntoView {
     let quiz = kanji_quiz();
     let show_hint = RwSignal::new(is_ios() && !is_standalone() && read_local(INSTALL_HINT_KEY).as_deref() != Some("1"));
     let last_export = last_export_at(BackupKind::Kanji);
-    /// 選んでいるテストの中の復習リストの件数
+    // 選んでいるテストの中の復習リストの件数
     let review_count = Memo::new(move |_| h.review.with(|r| q.list.with(|l| l.iter().filter(|x| r.contains(&x.id)).count())));
     let breakdown = Memo::new(move |_| q.scope.with(|s| h.breakdown_in(s.as_ref())));
     let none = move || q.none_selected.get();

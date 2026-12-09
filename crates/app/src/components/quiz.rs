@@ -11,7 +11,7 @@ use super::{Icon, IconName, btn};
 pub struct MainButton {
     pub label: Signal<String>,
     /// 読み上げ名（見える文字と違うとき）
-    pub aria: Option<&'static str>,
+    pub aria: Signal<Option<&'static str>>,
     pub on_click: Callback<()>,
     pub disabled: Signal<bool>,
     /// 次へ進むボタン（右に › を付ける）
@@ -22,7 +22,7 @@ impl MainButton {
     pub fn new(label: impl Into<Signal<String>>, on_click: impl Into<Callback<()>>) -> Self {
         MainButton {
             label: label.into(),
-            aria: None,
+            aria: Signal::stored(None),
             on_click: on_click.into(),
             disabled: Signal::stored(false),
             arrow: Signal::stored(false),
@@ -37,7 +37,13 @@ impl MainButton {
         self
     }
     pub fn aria(mut self, a: &'static str) -> Self {
-        self.aria = Some(a);
+        self.aria = Signal::stored(Some(a));
+        self
+    }
+    /// 次へ進むボタン（arrow）のときだけ読み上げ名を付ける
+    pub fn aria_if_arrow(mut self, a: &'static str) -> Self {
+        let arrow = self.arrow;
+        self.aria = Signal::derive(move || arrow.get().then_some(a));
         self
     }
 }
@@ -101,7 +107,7 @@ pub fn QuizNav(
                         <button
                             class=format!("{} {NAV}", btn::PRIMARY)
                             disabled=move || disabled.get()
-                            aria-label=aria
+                            aria-label=move || aria.get()
                             on:click=move |_| on_click.run(())
                         >
                             {move || label.get()}

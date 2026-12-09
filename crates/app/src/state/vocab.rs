@@ -6,7 +6,7 @@ use kakitori_core::backup::MergePlan;
 use kakitori_core::config::GRADUATE_STREAK;
 use kakitori_core::platform::now_ms;
 use kakitori_core::random::{MathRandom, shuffle};
-use kakitori_core::review::{ReviewList, compute_review, latest_results};
+use kakitori_core::review::{ReviewList, compute_review};
 use kakitori_core::test_index::{CocetTest, TestPicks, cocet_test_words, picked_tests, picked_words, picks_label};
 use kakitori_core::time::to_local_iso;
 use kakitori_core::vocab::modes::{VocabMode, choice_direction};
@@ -144,7 +144,6 @@ pub struct VocabHistory {
     pub sessions: RwSignal<Vec<VocabSession>>,
     /// 復習リスト（別々の回で3回続けて正解したら外れる。漢字と同じ）
     pub review: Memo<ReviewList>,
-    pub latest: Memo<HashMap<String, bool>>,
 }
 
 global!(pub fn vocab_history() -> VocabHistory {
@@ -154,7 +153,6 @@ global!(pub fn vocab_history() -> VocabHistory {
         attempts,
         sessions: RwSignal::new(Vec::new()),
         review: Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
-        latest: Memo::new(move |_| attempts.with(|a| latest_results(a))),
     }
 });
 

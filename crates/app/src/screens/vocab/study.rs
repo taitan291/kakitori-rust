@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::parts::{Meaning, Sentence, Show};
+use crate::screens::ui::leave;
 use crate::components::btn;
 use crate::components::quiz::{MainButton, QuizNav, QuizTop};
 use crate::dom::{clear_timeout, document, on_window_keydown, request_animation_frame, set_timeout};
@@ -38,7 +39,7 @@ pub fn StudyScreen() -> impl IntoView {
     // 回がない（再読み込みしたなど）ときは英単語のホームへ
     Effect::new(move |_| {
         if st.session.with(Option::is_none) {
-            go(Route::En, true);
+            leave(Route::EnStudy, Route::En);
         }
     });
     // タイピング・穴埋めは、問題が変わるたびに入力欄にカーソルを置く

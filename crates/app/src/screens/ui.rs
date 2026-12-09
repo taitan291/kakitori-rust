@@ -56,9 +56,17 @@ pub fn guard_route(quiz: HwQuiz, here: Route) {
     Effect::new(move |_| {
         let r = quiz.route();
         if r != here {
-            router::go(r, true);
+            leave(here, r);
         }
     });
+}
+
+/// 今この画面にいるときだけ、別の画面へ移す（replace）。
+/// 画面を移った直後に、消える前の画面の見張りが動いても、移った先から戻さないため
+pub fn leave(here: Route, to: Route) {
+    if router::current_untracked() == here {
+        router::go(to, true);
+    }
 }
 
 /// オン・オフのスイッチ

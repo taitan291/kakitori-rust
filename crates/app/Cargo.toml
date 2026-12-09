@@ -28,7 +28,7 @@ features = [
   "ImageData", "KeyboardEvent", "Location", "MediaQueryList", "MouseEvent", "Navigator", "Node", "PointerEvent",
   "Request", "RequestInit", "Response", "ResizeObserver", "ResizeObserverEntry", "Screen", "ServiceWorker",
   "ServiceWorkerContainer", "ServiceWorkerRegistration", "ShareData", "SpeechSynthesis", "SpeechSynthesisUtterance",
-  "SpeechSynthesisVoice", "Storage", "StorageManager", "SvgElement", "TextMetrics", "TouchEvent", "Url", "WheelEvent",
+  "SpeechSynthesisVoice", "Storage", "StorageManager", "SvgElement", "TextMetrics", "TouchEvent", "TouchList", "Url", "WheelEvent",
   "Window", "History", "Headers", "DomException", "HtmlCollection", "NodeList", "ScrollToOptions", "ScrollBehavior",
   "ScrollIntoViewOptions", "ScrollLogicalPosition", "VisualViewport", "Performance", "AddEventListenerOptions",
   "EventListenerOptions", "Path2d", "CanvasWindingRule", "FocusOptions",

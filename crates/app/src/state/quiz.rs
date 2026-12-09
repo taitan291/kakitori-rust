@@ -132,10 +132,6 @@ impl HwQuiz {
         })
     }
 
-    pub fn step_untracked(self) -> QuizStep {
-        untrack(|| self.step())
-    }
-
     /// 1問ずつ採点する回か
     pub fn each(self) -> bool {
         self.quiz.with(|q| q.as_ref().is_some_and(|q| q.is_each()))

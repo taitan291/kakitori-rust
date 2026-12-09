@@ -236,35 +236,6 @@ pub fn StartBar(children: Children) -> impl IntoView {
     }
 }
 
-/// 統計の数字のカード（漢字・英単語の統計で共通）
-#[component]
-pub fn StatCard(
-    label: &'static str,
-    /// 大きく出す値。children を渡したときは使わない
-    #[prop(optional, into)]
-    value: Option<Signal<String>>,
-    #[prop(optional)] testid: Option<&'static str>,
-    #[prop(default = "")] class: &'static str,
-    #[prop(optional)] children: Option<Children>,
-) -> impl IntoView {
-    view! {
-        <div class=format!("{CARD} {class}")>
-            <p class="text-sm text-stone-500">{label}</p>
-            {match children {
-                Some(c) => c().into_any(),
-                None => {
-                    view! {
-                        <p class="text-2xl font-bold" data-testid=testid>
-                            {move || value.map(|v| v.get()).unwrap_or_default()}
-                        </p>
-                    }
-                        .into_any()
-                }
-            }}
-        </div>
-    }
-}
-
 /// 画面の中の切り替え（統計の「まとめ / 苦手 / 1つずつ」など。漢字・英単語で共通）
 #[component]
 pub fn TabBar<K>(tabs: Vec<(K, &'static str)>, #[prop(into)] value: Signal<K>, #[prop(into)] on_change: Callback<K>) -> impl IntoView

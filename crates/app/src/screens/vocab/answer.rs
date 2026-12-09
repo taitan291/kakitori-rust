@@ -160,7 +160,8 @@ pub fn AnswerScreen() -> impl IntoView {
             }
         },
     )
-    .arrow(Signal::derive(move || !each.get() && !is_last()));
+    .arrow(Signal::derive(move || !each.get() && !is_last()))
+    .aria_if_arrow("次の問題");
     let main = StoredValue::new(main);
 
     let body = move || {
@@ -173,7 +174,7 @@ pub fn AnswerScreen() -> impl IntoView {
                     peek=!each.get_untracked()
                     on_finish=move |_| to_grading(false)
                     on_quit=move |_| confirm_quit.set(true)
-                    on_confirmed=move |_| go(Route::EnResult, false)
+                    confirmed_route=Route::EnResult
                     class="mx-auto max-w-5xl"
                 >
                     {move || {

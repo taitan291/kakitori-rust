@@ -251,3 +251,18 @@ pub fn is_standalone() -> bool {
     let nav = window().navigator();
     mq || Reflect::get(&nav, &"standalone".into()).ok().and_then(|v| v.as_bool()) == Some(true)
 }
+
+/// イベントの受け口を passive: false で付ける（preventDefault するため）。今の画面（持ち主）が消えたときに外す
+pub fn on_event_nonpassive(target: web_sys::EventTarget, name: &'static str, f: impl FnMut(web_sys::Event) + 'static) {
+    let cb = Closure::<dyn FnMut(web_sys::Event)>::new(f);
+    let opts = web_sys::AddEventListenerOptions::new();
+    opts.set_passive(false);
+    let _ = target.add_event_listener_with_callback_and_add_event_listener_options(name, cb.as_ref().unchecked_ref(), &opts);
+    let keep = leptos::prelude::StoredValue::new_local(Some((target, cb)));
+    leptos::prelude::on_cleanup(move || {
+        use leptos::prelude::UpdateValue;
+        if let Some((t, cb)) = keep.try_update_value(Option::take).flatten() {
+            let _ = t.remove_event_listener_with_callback(name, cb.as_ref().unchecked_ref());
+        }
+    });
+}

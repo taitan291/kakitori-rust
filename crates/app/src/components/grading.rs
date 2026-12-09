@@ -12,14 +12,15 @@ use leptos::prelude::*;
 use super::btn;
 use crate::dom::{on_window_keydown, should_ignore_key};
 use crate::state::quiz::HwQuiz;
+use crate::state::router::{self, Route};
 use crate::state::spawn;
 
 #[component]
 pub fn GradingFrame(
     quiz: HwQuiz,
-    /// 採点を確定して記録したあと（結果画面へ進む）
-    #[prop(into)]
-    on_confirmed: Callback<()>,
+    /// 採点を確定して記録したあとに移る画面（結果画面）。
+    /// 確定の途中でこの枠が消えても（回の状態が変わって画面が移っても）必ず移る
+    confirmed_route: Route,
     /// 1問ずつ採点する回の答え合わせとして出す
     #[prop(optional)]
     step: bool,
@@ -79,14 +80,14 @@ pub fn GradingFrame(
         spawn(async move {
             let ok = if step { quiz.confirm_each().await } else { quiz.confirm().await };
             if ok {
-                on_confirmed.run(());
+                router::go(confirmed_route, false);
             } else {
                 let e = quiz.save_error.get_untracked();
                 if !e.is_empty() {
-                    error.set(format!("保存できませんでした: {e}"));
+                    error.try_set(format!("保存できませんでした: {e}"));
                 }
             }
-            saving.set(false);
+            saving.try_set(false);
         });
     };
 

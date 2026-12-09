@@ -145,7 +145,8 @@ pub fn AnswerScreen() -> impl IntoView {
             }
         },
     )
-    .arrow(Signal::derive(move || !each.get() && !is_last()));
+    .arrow(Signal::derive(move || !each.get() && !is_last()))
+    .aria_if_arrow("次の問題");
 
     let body = move || {
         let Some(qn) = question.get() else { return ().into_any() };
@@ -157,7 +158,7 @@ pub fn AnswerScreen() -> impl IntoView {
                     peek=!each.get_untracked()
                     on_finish=move |_| to_grading(false)
                     on_quit=move |_| confirm_quit.set(true)
-                    on_confirmed=move |_| go(Route::Result, false)
+                    confirmed_route=Route::Result
                 >
                     {move || question.get().map(|q| view! { <GradingCard question=q ops=ops /> })}
                 </GradingFrame>
@@ -384,7 +385,7 @@ pub fn GradingScreen() -> impl IntoView {
     move || {
         question.with(Option::is_some).then(|| {
             view! {
-                <GradingFrame quiz=quiz on_confirmed=move |_| go(Route::Result, false)>
+                <GradingFrame quiz=quiz confirmed_route=Route::Result>
                     {move || question.get().map(|q| view! { <GradingCard question=q ops=ops /> })}
                 </GradingFrame>
             }

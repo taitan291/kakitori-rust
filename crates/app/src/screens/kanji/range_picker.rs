@@ -22,7 +22,7 @@ pub fn RangePicker(
     #[prop(into)] on_change: Callback<RangeSpec>,
 ) -> impl IntoView {
     let rounds = Memo::new(move |_| questions.with(|q| list_rounds(q)));
-    /// 回を定期テストごとに区切る（仕様書 9.6）。テストが1つだけなら区切らない
+    // 回を定期テストごとに区切る（仕様書 9.6）。テストが1つだけなら区切らない
     let groups = Memo::new(move |_| rounds.with(|r| data().tests.with(|t| group_rounds_by_test(r, t))));
     let grouped = move || groups.with(|g| g.len() > 1);
     let count_in = move |round: i64| questions.with(|q| q.iter().filter(|x| x.round as i64 == round).count());
