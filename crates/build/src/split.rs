@@ -1,14 +1,17 @@
-//! 画面の wasm を2つに分ける（Trunk の post_build。scripts/build-release.sh が KAKITORI_SPLIT=1 を付けたときだけ）。
+//! 画面の wasm を分ける（Trunk の post_build。scripts/build-release.sh が KAKITORI_SPLIT=1 を付けたときだけ）。
 //!
-//! アプリは `--cfg kakitori_split` のとき、トップ・ホーム以外の画面を分け目（crates/app/src/screens/split.rs）の
+//! アプリは `--cfg kakitori_split` のとき、トップ・漢字のホーム以外の画面を分け目（crates/app/src/screens/split.rs）の
 //! 向こうに置く。ここでは、cargo が作った wasm（`-Clink-args=--emit-relocs` 付き）を wasm_split_cli_support で
-//! 最初に読む分（main）と残り（rest）に分け、Trunk と同じ wasm-bindgen・wasm-opt にかけて、Trunk が作った
-//! js・wasm と入れかえる。index.html の参照（integrity も）は新しいファイルに書きかえる。
+//! 最初に読む分（main）と分けた分に分け、Trunk と同じ wasm-bindgen・wasm-opt にかけて、Trunk が作った
+//! js・wasm と入れかえる。index.html の参照（integrity も）は新しいファイルに書きかえ、英単語の画面で開いたときに
+//! 英単語のホームの wasm を最初から取りはじめる小さなスクリプトを足す。
 //!
 //! できるファイル（どれも中身の指紋つきの名前。どれかが変われば全部の名前が変わる）:
 //!   kakitori-app-<指紋>.js / kakitori-app-<指紋>_bg.wasm … 最初に読む分（index.html から読む）
-//!   kakitori-split-<指紋>.js … 残りを読む小さな JS（最初の JS から読む）
-//!   kakitori-rest-<指紋>.wasm … 残りの画面
+//!   kakitori-split-<指紋>.js … 分けた分を読む小さな JS（最初の JS から読む）
+//!   kakitori-split-vhome-<指紋>.wasm … 英単語のホーム
+//!   kakitori-split-rest-<指紋>.wasm … ほかの画面
+//!   kakitori-chunk-<番号>-<指紋>.wasm … 分けた分どうしで共通のコード（あれば）
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,13 +48,27 @@ pub fn run(dist: &Path) -> Result<(), Fail> {
         o.main_out_path = &main_raw;
         o.link_name = LINK_NAME;
         o.main_module = MAIN_JS;
+        // 共通のコードを最初の wasm に寄せない（最初に読む量を増やさない）
+        o.cost_model = Some(wasm_split_cli_support::CostModel::DisableMerging);
         o
     })
     .map_err(|e| format!("wasm を分けられませんでした: {e:?}"))?;
     drop(wasm);
-    let chunks: Vec<PathBuf> = split.split_modules;
-    if chunks.len() != 1 || !chunks[0].ends_with("split_rest.wasm") {
-        return Err(format!("分けた wasm が想定と違います: {chunks:?}").into());
+    let chunks: Vec<(String, PathBuf)> = split
+        .split_modules
+        .into_iter()
+        .map(|p| {
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            (stem, p)
+        })
+        .collect();
+    for want in ["split_rest", "split_vhome"] {
+        if !chunks.iter().any(|(s, _)| s == want) {
+            return Err(format!("分けた wasm に {want} がありません: {chunks:?}").into());
+        }
     }
 
     // 2) 最初に読む分を wasm-bindgen にかける（分けた側から使う関数を残す）
@@ -71,44 +88,49 @@ pub fn run(dist: &Path) -> Result<(), Fail> {
 
     // 3) どちらも wasm-opt で小さくする（Trunk の data-wasm-opt="z" と同じ）
     let opt = tool_wasm_opt()?;
-    let main_wasm = work.join("main.opt.wasm");
-    let rest_wasm = work.join("rest.opt.wasm");
-    for (from, to) in [
-        (out.join("kakitori-app_bg.wasm"), &main_wasm),
-        (chunks[0].clone(), &rest_wasm),
-    ] {
+    let optimize = |from: &Path, name: &str| -> Result<Vec<u8>, Fail> {
+        let to = work.join(format!("{name}.opt.wasm"));
         run_tool(
             Command::new(&opt)
                 .arg(format!("--output={}", to.display()))
                 .arg("-Oz")
-                .arg(&from),
+                .arg(from),
             "wasm-opt",
         )?;
+        Ok(fs::read(&to)?)
+    };
+    let main_wasm = optimize(&out.join("kakitori-app_bg.wasm"), "main")?;
+    let mut parts = Vec::new();
+    for (stem, path) in &chunks {
+        parts.push((stem.clone(), optimize(path, stem)?));
     }
-    let main_wasm = fs::read(&main_wasm)?;
-    let rest_wasm = fs::read(&rest_wasm)?;
     let main_js = fs::read_to_string(out.join("kakitori-app.js"))?;
     let link_js = fs::read_to_string(work.join(LINK_NAME.trim_start_matches("./")))?;
-    // 最初の JS の import 文だけを書きかえる（wasm の import の名前は仮の名前のまま。JS の側の対応表も同じ名前）
+    // 最初の JS の import 文だけを書きかえる（wasm の import の名前は仮の名前のまま。JS の側の対応表も同じ名前）。
+    // import 文は分けた wasm ごとに1つある
     let import_from = format!("from \"{LINK_NAME}\"");
-    if main_js.matches(&import_from).count() != 1 || !link_js.contains(MAIN_JS) {
+    if !main_js.contains(&import_from) || !link_js.contains(MAIN_JS) {
         return Err("分けた wasm を読む JS の形が想定と違います".into());
     }
 
     // 4) 指紋つきの名前を決めて、名前を書き込む
     let mut h = FNV_OFFSET;
-    for part in [
-        main_js.as_bytes(),
-        link_js.as_bytes(),
-        &main_wasm,
-        &rest_wasm,
-    ] {
+    for part in [main_js.as_bytes(), link_js.as_bytes(), &main_wasm] {
         h = fnv1a(part, h);
     }
+    for (stem, bytes) in &parts {
+        h = fnv1a(stem.as_bytes(), h);
+        h = fnv1a(bytes, h);
+    }
     let names = Names::new(h);
-    let link_js = link_js
-        .replace(MAIN_JS, &format!("./{}", names.main_js))
-        .replace("./split_rest.wasm", &format!("./{}", names.rest_wasm));
+    let mut link_js = link_js.replace(MAIN_JS, &format!("./{}", names.main_js));
+    for (stem, _) in &parts {
+        let from = format!("\"./{stem}.wasm\"");
+        if link_js.matches(&from).count() != 1 {
+            return Err(format!("分けた wasm を読む JS に {stem} がありません").into());
+        }
+        link_js = link_js.replace(&from, &format!("\"./{}\"", names.part(stem)));
+    }
     let main_js = main_js.replace(&import_from, &format!("from \"./{}\"", names.link_js));
 
     // 5) Trunk が作った js・wasm と入れかえて、index.html の参照を書きかえる
@@ -126,37 +148,92 @@ pub fn run(dist: &Path) -> Result<(), Fail> {
         ),
         1,
     );
+    // 英単語の画面で開いたときは、英単語のホームの wasm（と共通のコード）を最初から取りはじめる。
+    // 分けた分を読む JS の fetch（cors・same-origin）と同じ形の preload なので、取ったものがそのまま使われる
+    let vhome: Vec<String> = split
+        .prefetch_map
+        .get("vhome")
+        .map(|stems| {
+            stems
+                .iter()
+                .map(|s| format!("/{}", names.part(s)))
+                .collect()
+        })
+        .unwrap_or_default();
+    html = insert_after_first_script(&html, &vhome_preload_script(&vhome))?;
     fs::remove_file(dist.join(&old_js))?;
     fs::remove_file(dist.join(&old_wasm))?;
     fs::write(dist.join(&names.main_js), &main_js)?;
     fs::write(dist.join(&names.main_wasm), &main_wasm)?;
     fs::write(dist.join(&names.link_js), &link_js)?;
-    fs::write(dist.join(&names.rest_wasm), &rest_wasm)?;
+    for (stem, bytes) in &parts {
+        fs::write(dist.join(names.part(stem)), bytes)?;
+    }
     fs::write(&html_path, html)?;
+    let sizes = parts
+        .iter()
+        .map(|(stem, b)| format!("{stem} {} KB", b.len() / 1024))
+        .collect::<Vec<_>>()
+        .join("・");
     println!(
-        "split: 最初に読む wasm {} KB・残り {} KB（{}）",
-        main_wasm.len() / 1024,
-        rest_wasm.len() / 1024,
-        names.rest_wasm
+        "split: 最初に読む wasm {} KB・{sizes}",
+        main_wasm.len() / 1024
     );
     Ok(())
 }
 
+/// 英単語の画面（#/en…）で開いたときに、英単語のホームの wasm を preload する小さなスクリプト
+fn vhome_preload_script(urls: &[String]) -> String {
+    let list = urls
+        .iter()
+        .map(|u| format!("\"{u}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "<script>/^#\\/en(\\/|\\?|$)/.test(location.hash)&&[{list}].forEach(function(u){{var l=document.createElement(\"link\");l.rel=\"preload\";l.as=\"fetch\";l.crossOrigin=\"anonymous\";l.href=u;document.head.appendChild(l)}})</script>"
+    )
+}
+
+/// index.html の最初のスクリプト（起動を速くするもの。CSS より前にある）のすぐ後ろに入れる。
+/// CSS の後ろに置くと、CSS が届くまで動かない
+fn insert_after_first_script(html: &str, add: &str) -> Result<String, Fail> {
+    let at = html
+        .find("</script>")
+        .ok_or("index.html にスクリプトがありません")?
+        + "</script>".len();
+    let css = html.find("rel=stylesheet").unwrap_or(usize::MAX);
+    if at > css {
+        return Err("index.html の最初のスクリプトが CSS より後ろにあります".into());
+    }
+    let mut s = html.to_string();
+    s.insert_str(at, add);
+    Ok(s)
+}
+
 struct Names {
+    hash: u64,
     main_js: String,
     main_wasm: String,
     link_js: String,
-    rest_wasm: String,
 }
 
 impl Names {
     fn new(h: u64) -> Names {
         Names {
+            hash: h,
             main_js: format!("kakitori-app-{h:016x}.js"),
             main_wasm: format!("kakitori-app-{h:016x}_bg.wasm"),
             link_js: format!("kakitori-split-{h:016x}.js"),
-            rest_wasm: format!("kakitori-rest-{h:016x}.wasm"),
         }
+    }
+
+    /// 分けた wasm の名前（split_rest → kakitori-split-rest-<指紋>.wasm、chunk_3 → kakitori-chunk-3-<指紋>.wasm）
+    fn part(&self, stem: &str) -> String {
+        format!(
+            "kakitori-{}-{:016x}.wasm",
+            stem.replace('_', "-"),
+            self.hash
+        )
     }
 }
 
@@ -304,6 +381,19 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn vhome_preload_goes_before_css() {
+        let html = "<title>t</title><script>a()</script><link href=/app.css rel=stylesheet>";
+        let s =
+            insert_after_first_script(html, &vhome_preload_script(&["/x.wasm".into()])).unwrap();
+        assert!(s.starts_with("<title>t</title><script>a()</script><script>/^#\\/en(\\/|\\?|$)/.test(location.hash)&&[\"/x.wasm\"]"));
+        assert!(s.ends_with("</script><link href=/app.css rel=stylesheet>"));
+        assert_eq!(
+            Names::new(1).part("split_rest"),
+            "kakitori-split-rest-0000000000000001.wasm"
+        );
     }
 
     #[test]

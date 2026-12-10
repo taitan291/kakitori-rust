@@ -182,10 +182,11 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 - `/data/questions.json`・`/data/tests.json`（英単語の画面で開いたときは `/data/vocab.json` も）の取得（`window.__kakitoriData`、`state/data.rs` が使う）
 - 記録のデータベースを開き（版 1 の形を作るのもここ）、`attempts`・`sessions` を読む（`window.__kakitoriDb`、`storage/repos.rs` が使う）
 
-**画面の wasm を分ける**: 本番のビルドでは、最初に読む wasm にトップ・漢字のホーム・英単語のホームだけを入れ、ほかの画面（出題・採点・結果・一覧・統計・設定など）は別の wasm（`kakitori-rest-<指紋>.wasm`）にする。最初に読む量が約半分になり、遅い回線の初回の起動が速くなる。
-- 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split`（Leptos が使う `wasm_split_helpers`）で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。ホーム以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう）
-- 最初の画面を出したら、ページを読み終えたあと（load イベント）で残りを読んでおく。まだ届いていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。読めなかったときは「画面を開けませんでした」と再読み込みのボタン
-- ビルドは `scripts/build-release.sh` が `--cfg kakitori_split`・`-Clink-args=--emit-relocs`・`KAKITORI_SPLIT=1` を付け、Trunk の post_build で `crates/build/src/split.rs` が分ける（`wasm_split_cli_support` で分け、Trunk と同じ版の wasm-bindgen・wasm-opt にかけ、Trunk の js・wasm と入れかえて index.html の参照と integrity を書きかえる）
+**画面の wasm を分ける**: 本番のビルドでは、最初に読む wasm にトップと漢字のホームだけを入れ、英単語のホーム（`kakitori-split-vhome-<指紋>.wasm`）と、ほかの画面（出題・採点・結果・一覧・統計・設定など。`kakitori-split-rest-<指紋>.wasm`）は別の wasm にする。2つに共通のコードは `kakitori-chunk-<番号>-<指紋>.wasm`。最初に読む量が約3分の1になり、遅い回線の初回の起動が速くなる。
+- 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split`（Leptos が使う `wasm_split_helpers`）で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。トップ以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen`・`vocab::home` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう。`vocab::screen` は英単語のホームを出さない）
+- 開いた画面が分けた wasm にあれば、起動のときにデータと同時に読みはじめる。英単語の画面（`#/en…`）で開いたときは、index.html が英単語のホームの wasm を最初から取りはじめる（ビルドが足す小さなスクリプト）
+- 最初の画面を出したら、ページを読み終えたあと（load イベント）で残りを全部読んでおく。まだ届いていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。読めなかったときは「画面を開けませんでした」と再読み込みのボタン
+- ビルドは `scripts/build-release.sh` が `--cfg kakitori_split`・`-Clink-args=--emit-relocs`・`KAKITORI_SPLIT=1` を付け、Trunk の post_build で `crates/build/src/split.rs` が分ける（`wasm_split_cli_support` で分け、Trunk と同じ版の wasm-bindgen・wasm-opt にかけ、Trunk の js・wasm と入れかえて index.html の参照と integrity を書きかえる）。共通のコードは最初の wasm に寄せない（`CostModel::DisableMerging`）
 
 **IndexedDB のストア**（漢字・英単語とも同じ3つ。前の版と同じ）
 

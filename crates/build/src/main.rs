@@ -4,7 +4,7 @@
 //! cargo run -p kakitori-build -- data              問題データを public/data/ に用意して検査する
 //! cargo run -p kakitori-build -- validate [フォルダー]  public/data/（または kakitori-data のフォルダー）を検査する
 //! cargo run -p kakitori-build -- post-build <dist>   フォントを使う文字だけに減らし、sw.js を作る（Trunk の post_build）
-//!                                                   KAKITORI_SPLIT=1 なら、先に画面の wasm を2つに分ける（split.rs）
+//!                                                   KAKITORI_SPLIT=1 なら、先に画面の wasm を分ける（split.rs）
 //! cargo run -p kakitori-build -- auth              ログイン（crates/auth）を WebAssembly にして functions/lib/ に置く
 //! ```
 
@@ -42,7 +42,7 @@ fn run() -> Result<(), Fail> {
                 .or_else(|| std::env::var("TRUNK_STAGING_DIR").ok())
                 .ok_or("dist のフォルダーを指定してください")?;
             let dist = Path::new(&dist);
-            // 本番のビルド（scripts/build-release.sh）では画面の wasm を2つに分ける。sw.js に入れるので先に
+            // 本番のビルド（scripts/build-release.sh）では画面の wasm を分ける。sw.js に入れるので先に
             if std::env::var("KAKITORI_SPLIT").is_ok_and(|v| v == "1") {
                 split::run(dist)?;
             }

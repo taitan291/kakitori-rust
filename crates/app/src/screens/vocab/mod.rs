@@ -27,11 +27,12 @@ pub fn screen(r: Route) -> AnyView {
         Route::EnResult => view! { <result::ResultScreen /> }.into_any(),
         Route::EnList => view! { <list::ListScreen /> }.into_any(),
         Route::EnStats => view! { <stats::StatsScreen /> }.into_any(),
-        _ => home(),
+        // 英単語のホーム（Route::En）は screens/split.rs が home() で出す（ここから呼ぶと、分けた wasm の両方に入ってしまう）
+        _ => ().into_any(),
     }
 }
 
-/// 英単語のホーム（最初に読む wasm に入れる。screens/split.rs）
+/// 英単語のホーム（ほかの画面とは別の wasm に入れる。screens/split.rs）
 pub fn home() -> AnyView {
     view! { <home::HomeScreen /> }.into_any()
 }

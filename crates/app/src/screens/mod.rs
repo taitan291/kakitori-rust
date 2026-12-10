@@ -24,6 +24,8 @@ pub fn App() -> impl IntoView {
     let startup_error = Rw::new(String::new());
     let vocab_error = Rw::new(String::new());
     let vocab_started = StoredValue::new(false);
+    // 開いた画面のプログラムが分けた wasm にあるなら、データと同時に読みはじめる（screens/split.rs）
+    split::start(router::current_untracked());
 
     spawn(async move {
         let (h, p, ()) = futures::join!(
