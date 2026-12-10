@@ -18,3 +18,25 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# ブラウザ向けの本番ビルド（scripts/build-release.sh）。release と同じだが、build-std で作り直す
+# 標準ライブラリだけは速さ優先（opt-level 3）にする。大きさ優先のままだと、記録が多いときの統計が
+# 遅い端末で約1割遅くなる（wasm は brotli で約6KB 増えるだけ）。Cargo は「did not match any packages」と
+# 警告するが、build-std のときは効いている（wasm の大きさと速さで確認）
+[profile.wasm-release]
+inherits = "release"
+
+[profile.wasm-release.package.core]
+opt-level = 3
+
+[profile.wasm-release.package.alloc]
+opt-level = 3
+
+[profile.wasm-release.package.std]
+opt-level = 3
+
+[profile.wasm-release.package.dlmalloc]
+opt-level = 3
+
+[profile.wasm-release.package.compiler_builtins]
+opt-level = 3

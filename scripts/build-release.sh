@@ -14,4 +14,5 @@ export CARGO_UNSTABLE_BUILD_STD=std,panic_abort
 # .cargo/config.toml の erase_components もここに書く（環境変数のほうが優先されるため）
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--cfg erase_components -Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none"
 
-exec trunk build --release "$@"
+# Cargo.toml の wasm-release（release ＋ 標準ライブラリだけ速さ優先）で作る
+exec trunk build --release --cargo-profile wasm-release "$@"
