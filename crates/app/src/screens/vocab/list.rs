@@ -5,7 +5,7 @@
 //! 英単語の横に発音記号（アメリカ英語）と読み上げのボタン、開いた例文にも読み上げのボタンを出す。
 //! 英単語を隠しているときは発音記号も隠すが、読み上げのボタンは残す（聞いて思い出す練習）。
 
-use crate::reactive::{effect, memo};
+use crate::reactive::{Rw, effect, memo};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kakitori_core::test_index::{format_word_list, quiz_label, test_label};
@@ -40,7 +40,7 @@ pub fn ListScreen() -> impl IntoView {
     let h = vocab_history();
     let selection = untrack(move || w.selected());
     // 表示するもの: "" はホームの範囲、テストIDならそのテストの回ごと
-    let view_id = RwSignal::new(if selection.tests.len() == 1 {
+    let view_id = Rw::new(if selection.tests.len() == 1 {
         selection.tests[0].info.id.clone()
     } else {
         String::new()
@@ -51,10 +51,10 @@ pub fn ListScreen() -> impl IntoView {
         let id = view_id.get();
         w.find_test((!id.is_empty()).then_some(id.as_str()))
     });
-    let query = RwSignal::new(String::new());
-    let hide = RwSignal::new(Hide::None);
-    let opened = RwSignal::new(None::<i64>);
-    let revealed = RwSignal::new(HashSet::<i64>::new());
+    let query = Rw::new(String::new());
+    let hide = Rw::new(Hide::None);
+    let opened = Rw::new(None::<i64>);
+    let revealed = Rw::new(HashSet::<i64>::new());
 
     let records = memo(move || {
         h.attempts.with(|a| {
@@ -332,7 +332,7 @@ pub fn ListScreen() -> impl IntoView {
                     }}
                     <input
                         type="search"
-                        prop:value=query
+                        prop:value=move || query.get()
                         on:input=move |e| query.set(event_target_value(&e))
                         placeholder="英単語・意味・番号で探す"
                         aria-label="文字で探す"

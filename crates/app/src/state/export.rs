@@ -4,7 +4,6 @@ use kakitori_core::backup::{BackupKind, backup_file_name, kanji_backup_json, voc
 use kakitori_core::platform::now_ms;
 use kakitori_core::settings::{LAST_EXPORT_KANJI_KEY, LAST_EXPORT_VOCAB_KEY};
 use kakitori_core::time::{local_date, to_local_iso};
-use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 

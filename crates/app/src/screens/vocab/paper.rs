@@ -111,7 +111,7 @@ pub fn SheetPaper(
     #[prop(into, optional)] answers: Signal<Option<Vec<String>>>,
 ) -> impl IntoView {
     let html = memo(move || answers.with(|a| sheet_svg(&layout, a.as_deref())));
-    view! { <div class="contents" inner_html=html></div> }
+    view! { <div class="contents" inner_html=move || html.get()></div> }
 }
 
 /// 紙面の一部（ある問題の答えの場所）を、紙面と手書きを重ねて出す（採点画面）。

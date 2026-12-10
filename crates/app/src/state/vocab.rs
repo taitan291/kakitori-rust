@@ -1,6 +1,6 @@
 //! 英単語のデータ・解答記録・結果・手書き以外のモードの回（前の版の state/vocab/*）
 
-use crate::reactive::memo;
+use crate::reactive::{Mm, Rw, memo};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -34,15 +34,15 @@ use crate::storage::repos;
 /// 英単語のデータの取得と保持。英単語の画面を開いたときに読み込む
 #[derive(Clone, Copy)]
 pub struct VocabWords {
-    pub status: RwSignal<LoadStatus>,
-    pub list: RwSignal<Vec<Word>>,
+    pub status: Rw<LoadStatus>,
+    pub list: Rw<Vec<Word>>,
     /// 番号 → list の位置
-    by_n: Memo<HashMap<i64, usize>>,
+    by_n: Mm<HashMap<i64, usize>>,
     /// 同じ訳を持つ単語のつづり（タイピングの正解）
-    pub spellings: Memo<HashMap<String, Vec<String>>>,
-    pub max: Memo<i64>,
+    pub spellings: Mm<HashMap<String, Vec<String>>>,
+    pub max: Mm<i64>,
     /// COCET のテスト（新しい順。仕様書 9.6）
-    pub tests: RwSignal<Vec<CocetTest>>,
+    pub tests: Rw<Vec<CocetTest>>,
 }
 
 /// 範囲の単語と説明
@@ -58,16 +58,16 @@ pub struct VocabSelection {
 
 global!(
     pub fn words() -> VocabWords {
-        let list = RwSignal::new(Vec::<Word>::new());
+        let list = Rw::new(Vec::<Word>::new());
         VocabWords {
-            status: RwSignal::new(LoadStatus::Idle),
+            status: Rw::new(LoadStatus::Idle),
             list,
             by_n: memo(move || {
                 list.with(|l| l.iter().enumerate().map(|(i, w)| (w.n, i)).collect())
             }),
             spellings: memo(move || list.with(|l| spellings_by_meaning(l))),
             max: memo(move || list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
-            tests: RwSignal::new(Vec::new()),
+            tests: Rw::new(Vec::new()),
         }
     }
 );
@@ -180,20 +180,20 @@ impl VocabWords {
 /// 英単語の解答記録と、復習の派生値
 #[derive(Clone, Copy)]
 pub struct VocabHistory {
-    pub loaded: RwSignal<bool>,
-    pub attempts: RwSignal<Vec<VocabAttempt>>,
-    pub sessions: RwSignal<Vec<VocabSession>>,
+    pub loaded: Rw<bool>,
+    pub attempts: Rw<Vec<VocabAttempt>>,
+    pub sessions: Rw<Vec<VocabSession>>,
     /// 復習リスト（別々の回で3回続けて正解したら外れる。漢字と同じ）
-    pub review: Memo<ReviewList>,
+    pub review: Mm<ReviewList>,
 }
 
 global!(
     pub fn vocab_history() -> VocabHistory {
-        let attempts = RwSignal::new(Vec::<VocabAttempt>::new());
+        let attempts = Rw::new(Vec::<VocabAttempt>::new());
         VocabHistory {
-            loaded: RwSignal::new(false),
+            loaded: Rw::new(false),
             attempts,
-            sessions: RwSignal::new(Vec::new()),
+            sessions: Rw::new(Vec::new()),
             review: memo(move || attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
         }
     }
@@ -295,8 +295,8 @@ pub struct VocabResult {
 }
 
 global!(
-    pub fn vocab_result() -> RwSignal<Option<VocabResult>> {
-        RwSignal::new(None)
+    pub fn vocab_result() -> Rw<Option<VocabResult>> {
+        Rw::new(None)
     }
 );
 
@@ -304,34 +304,34 @@ global!(
 /// 画面を閉じると回は消える（答えた分の記録は残る）
 #[derive(Clone, Copy)]
 pub struct VocabStudy {
-    pub session: RwSignal<Option<VocabSession>>,
-    pub queue: RwSignal<Vec<Word>>,
-    pub index: RwSignal<usize>,
-    pub answered: RwSignal<bool>,
-    pub flipped: RwSignal<bool>,
+    pub session: Rw<Option<VocabSession>>,
+    pub queue: Rw<Vec<Word>>,
+    pub index: Rw<usize>,
+    pub answered: Rw<bool>,
+    pub flipped: Rw<bool>,
     /// 4択で選んだ位置
-    pub picked: RwSignal<Option<usize>>,
-    pub choices: RwSignal<Vec<Word>>,
-    pub typed: RwSignal<String>,
-    pub typed_ok: RwSignal<Option<bool>>,
-    pub wrong: RwSignal<Vec<i64>>,
-    pub save_error: RwSignal<String>,
+    pub picked: Rw<Option<usize>>,
+    pub choices: Rw<Vec<Word>>,
+    pub typed: Rw<String>,
+    pub typed_ok: Rw<Option<bool>>,
+    pub wrong: Rw<Vec<i64>>,
+    pub save_error: Rw<String>,
 }
 
 global!(
     pub fn study() -> VocabStudy {
         VocabStudy {
-            session: RwSignal::new(None),
-            queue: RwSignal::new(Vec::new()),
-            index: RwSignal::new(0),
-            answered: RwSignal::new(false),
-            flipped: RwSignal::new(false),
-            picked: RwSignal::new(None),
-            choices: RwSignal::new(Vec::new()),
-            typed: RwSignal::new(String::new()),
-            typed_ok: RwSignal::new(None),
-            wrong: RwSignal::new(Vec::new()),
-            save_error: RwSignal::new(String::new()),
+            session: Rw::new(None),
+            queue: Rw::new(Vec::new()),
+            index: Rw::new(0),
+            answered: Rw::new(false),
+            flipped: Rw::new(false),
+            picked: Rw::new(None),
+            choices: Rw::new(Vec::new()),
+            typed: Rw::new(String::new()),
+            typed_ok: Rw::new(None),
+            wrong: Rw::new(Vec::new()),
+            save_error: Rw::new(String::new()),
         }
     }
 );

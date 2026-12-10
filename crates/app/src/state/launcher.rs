@@ -2,6 +2,7 @@
 //! 採点が終わっていない回があれば、破棄してよいかを先に聞く（仕様書 4.4、13.4）。
 //! 確認のダイアログは App が waiting を見て出す
 
+use crate::reactive::Rw;
 use kakitori_core::types::{Mode, RangeSpec};
 use kakitori_core::vocab::paper::VocabPaper;
 use kakitori_core::vocab::records::VocabRange;
@@ -25,14 +26,14 @@ pub struct Waiting {
 
 #[derive(Clone, Copy)]
 pub struct Launcher {
-    pub waiting: RwSignal<Option<Waiting>>,
+    pub waiting: Rw<Option<Waiting>>,
     action: StoredValue<Option<Action>, LocalStorage>,
 }
 
 global!(
     pub fn launcher() -> Launcher {
         Launcher {
-            waiting: RwSignal::new(None),
+            waiting: Rw::new(None),
             action: StoredValue::new_local(None),
         }
     }

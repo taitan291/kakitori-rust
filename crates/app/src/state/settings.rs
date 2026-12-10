@@ -1,14 +1,14 @@
 //! 端末ごとの設定（localStorage）。漢字の設定・ペンの設定と、英単語の設定
 
+use crate::reactive::Rw;
 use kakitori_core::settings::{SETTINGS_KEY, Settings, VOCAB_SETTINGS_KEY, VocabSettings};
-use leptos::prelude::*;
 
 use crate::dom::{read_local, write_local};
 use crate::global;
 
 global!(
-    pub fn settings() -> RwSignal<Settings> {
-        RwSignal::new(Settings::parse(read_local(SETTINGS_KEY).as_deref()))
+    pub fn settings() -> Rw<Settings> {
+        Rw::new(Settings::parse(read_local(SETTINGS_KEY).as_deref()))
     }
 );
 
@@ -23,8 +23,8 @@ pub fn update_settings(f: impl FnOnce(&mut Settings)) {
 }
 
 global!(
-    pub fn vocab_settings() -> RwSignal<VocabSettings> {
-        RwSignal::new(VocabSettings::parse(
+    pub fn vocab_settings() -> Rw<VocabSettings> {
+        Rw::new(VocabSettings::parse(
             read_local(VOCAB_SETTINGS_KEY).as_deref(),
         ))
     }

@@ -7,7 +7,7 @@
 //! peek のときは、まとめて採点する回の解答中に「分からない」を押した問題の答えを見せる（○× はもう×で決まり）。
 //! 「分からない」を押した問題は、どの場合も ○× を付け直せない
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use leptos::prelude::*;
 
 use super::btn;
@@ -67,8 +67,8 @@ pub fn GradingFrame(
             quiz.can_confirm()
         }
     });
-    let saving = RwSignal::new(false);
-    let error = RwSignal::new(String::new());
+    let saving = Rw::new(false);
+    let error = Rw::new(String::new());
 
     let mark = move |correct: bool| {
         if locked.get_untracked() {

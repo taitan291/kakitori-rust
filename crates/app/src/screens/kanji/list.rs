@@ -1,7 +1,7 @@
 //! 漢字一覧。問題データの漢字を回ごとに並べる。カードを押すと例文と意味が開く。
 //! 「漢字を隠す」で、読みから漢字を思い出す確認にも使える（記録はしない）。
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::kanji::list::{KanjiListFilter, filter_kanji_list, group_by_round};
@@ -20,11 +20,11 @@ use crate::state::launcher::launcher;
 pub fn ListScreen() -> impl IntoView {
     let q = questions();
     let h = history();
-    let round = RwSignal::new(None::<u32>);
-    let query = RwSignal::new(String::new());
-    let hide_kanji = RwSignal::new(false);
-    let show_all = RwSignal::new(false);
-    let opened = RwSignal::new(HashSet::<String>::new());
+    let round = Rw::new(None::<u32>);
+    let query = Rw::new(String::new());
+    let hide_kanji = Rw::new(false);
+    let show_all = Rw::new(false);
+    let opened = Rw::new(HashSet::<String>::new());
 
     let rounds = memo(move || q.list.with(|l| list_rounds(l)));
     // 回の選択肢を定期テストごとに区切る（テストが1つだけなら区切らない）

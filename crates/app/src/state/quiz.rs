@@ -2,6 +2,7 @@
 //! state/kanji/quiz.svelte.ts、state/vocab/quiz.svelte.ts。設計計画書 4.2 state）。
 //! 解答 → 自己採点 → 確定 の流れに、手書きの自動保存、中断・再開・破棄を足したもの
 
+use crate::reactive::Rw;
 use kakitori_core::draft::{Draft, InputMethod, VocabDraft};
 use kakitori_core::ink::{Op, Rect, compact_ops, has_ink, has_ink_in_rect};
 use kakitori_core::quiz::{
@@ -59,43 +60,43 @@ impl Pending {
 #[derive(Clone, Copy)]
 pub struct HwQuiz {
     pub kind: QuizKind,
-    pub quiz: RwSignal<Option<QuizState>>,
-    pub inks: RwSignal<Vec<Vec<Op>>>,
+    pub quiz: Rw<Option<QuizState>>,
+    pub inks: Rw<Vec<Vec<Op>>>,
     /// 起動時に見つかった、または中断した採点前の回（再開 / 破棄を聞く）
-    pub pending: RwSignal<Option<Pending>>,
-    pub saving: RwSignal<bool>,
-    pub save_error: RwSignal<String>,
+    pub pending: Rw<Option<Pending>>,
+    pub saving: Rw<bool>,
+    pub save_error: Rw<String>,
     timer: StoredValue<Option<i32>>,
     // ---- 英単語だけ ----
-    pub range: RwSignal<VocabRange>,
-    pub methods: RwSignal<Vec<InputMethod>>,
-    pub typed: RwSignal<Vec<String>>,
-    pub paper_mode: RwSignal<TestMode>,
-    pub kinds: RwSignal<Vec<TestKind>>,
-    pub choices: RwSignal<Vec<Vec<i64>>>,
+    pub range: Rw<VocabRange>,
+    pub methods: Rw<Vec<InputMethod>>,
+    pub typed: Rw<Vec<String>>,
+    pub paper_mode: Rw<TestMode>,
+    pub kinds: Rw<Vec<TestKind>>,
+    pub choices: Rw<Vec<Vec<i64>>>,
     /// 紙の小テストの紙面（仕様書 13.4.1）。None は1問ずつの画面
-    pub sheet: RwSignal<Option<SheetLayout>>,
+    pub sheet: Rw<Option<SheetLayout>>,
     /// 紙面全体の手書き（座標は紙の幅を 1 とする割合）
-    pub page_ink: RwSignal<Vec<Op>>,
+    pub page_ink: Rw<Vec<Op>>,
 }
 
 fn make(kind: QuizKind) -> HwQuiz {
     HwQuiz {
         kind,
-        quiz: RwSignal::new(None),
-        inks: RwSignal::new(Vec::new()),
-        pending: RwSignal::new(None),
-        saving: RwSignal::new(false),
-        save_error: RwSignal::new(String::new()),
+        quiz: Rw::new(None),
+        inks: Rw::new(Vec::new()),
+        pending: Rw::new(None),
+        saving: Rw::new(false),
+        save_error: Rw::new(String::new()),
         timer: StoredValue::new(None),
-        range: RwSignal::new(VocabRange { from: 1, to: 1 }),
-        methods: RwSignal::new(Vec::new()),
-        typed: RwSignal::new(Vec::new()),
-        paper_mode: RwSignal::new(TestMode::Exam),
-        kinds: RwSignal::new(Vec::new()),
-        choices: RwSignal::new(Vec::new()),
-        sheet: RwSignal::new(None),
-        page_ink: RwSignal::new(Vec::new()),
+        range: Rw::new(VocabRange { from: 1, to: 1 }),
+        methods: Rw::new(Vec::new()),
+        typed: Rw::new(Vec::new()),
+        paper_mode: Rw::new(TestMode::Exam),
+        kinds: Rw::new(Vec::new()),
+        choices: Rw::new(Vec::new()),
+        sheet: Rw::new(None),
+        page_ink: Rw::new(Vec::new()),
     }
 }
 

@@ -1,6 +1,6 @@
 //! 画面で使う小さな道具
 
-use crate::reactive::effect;
+use crate::reactive::{Rw, effect};
 use kakitori_core::platform::local_parts;
 use leptos::html;
 use leptos::prelude::*;
@@ -25,7 +25,7 @@ pub fn use_media(query: &'static str) -> Signal<bool> {
     let Ok(Some(mql)) = crate::dom::window().match_media(query) else {
         return Signal::stored(false);
     };
-    let sig = RwSignal::new(mql.matches());
+    let sig = Rw::new(mql.matches());
     let m2 = mql.clone();
     let f = Closure::<dyn FnMut()>::new(move || sig.set(m2.matches()));
     let _ = mql.add_event_listener_with_callback("change", f.as_ref().unchecked_ref());
@@ -40,8 +40,8 @@ pub fn use_media(query: &'static str) -> Signal<bool> {
 
 /// 要素の大きさ（幅・高さ、CSS px）を追う
 pub fn use_box(node: NodeRef<html::Div>) -> (Signal<f64>, Signal<f64>) {
-    let w = RwSignal::new(0.0);
-    let h = RwSignal::new(0.0);
+    let w = Rw::new(0.0);
+    let h = Rw::new(0.0);
     let keep = StoredValue::new_local(None);
     effect(move || {
         let Some(el) = node.get() else { return };

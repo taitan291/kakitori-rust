@@ -33,8 +33,10 @@ async fn db(name: &'static str) -> Result<IdbDatabase> {
     Ok(d)
 }
 
-fn to_value<T: Serialize>(v: &T) -> Value {
-    serde_json::to_value(v).unwrap_or(Value::Null)
+/// IndexedDB に入れる JSON の文字列。バックアップの書き出しと同じ書き方（字下げつき）にして、
+/// 書き出しのコードを使い回す（wasm を小さくするため。JSON.parse すれば同じ値）
+fn to_json<T: Serialize>(v: &T) -> String {
+    serde_json::to_string_pretty(v).unwrap_or_else(|_| "null".into())
 }
 
 /// 記録（解答と回）。漢字・英単語で同じ形の保存先
@@ -59,8 +61,8 @@ async fn commit<S: Serialize, A: Serialize>(
     attempts: &[A],
 ) -> Result<()> {
     let d = db(name).await?;
-    let mut ops = vec![Write::Put("sessions", to_value(session))];
-    ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_value(a))));
+    let mut ops = vec![Write::Put("sessions", to_json(session))];
+    ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_json(a))));
     ops.push(Write::Delete("draft", DRAFT_KEY));
     idb::write(&d, &["attempts", "sessions", "draft"], ops).await
 }
@@ -74,9 +76,9 @@ async fn add_records<S: Serialize, A: Serialize>(
     let d = db(name).await?;
     let mut ops: Vec<Write> = sessions
         .iter()
-        .map(|s| Write::Put("sessions", to_value(s)))
+        .map(|s| Write::Put("sessions", to_json(s)))
         .collect();
-    ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_value(a))));
+    ops.extend(attempts.iter().map(|a| Write::Put("attempts", to_json(a))));
     idb::write(&d, &["attempts", "sessions"], ops).await
 }
 
@@ -95,7 +97,7 @@ async fn clear(name: &'static str) -> Result<()> {
     .await
 }
 
-async fn save_draft_value(name: &'static str, v: Value) -> Result<()> {
+async fn save_draft_value(name: &'static str, v: String) -> Result<()> {
     let d = db(name).await?;
     idb::write(&d, &["draft"], vec![Write::PutKey("draft", v, DRAFT_KEY)]).await
 }
@@ -129,7 +131,7 @@ pub async fn clear_kanji_history() -> Result<()> {
 }
 
 pub async fn save_kanji_draft(d: &Draft) -> Result<()> {
-    save_draft_value(KANJI_DB, to_value(d)).await
+    save_draft_value(KANJI_DB, to_json(d)).await
 }
 
 pub async fn load_kanji_draft() -> Result<Option<Draft>> {
@@ -155,8 +157,8 @@ pub async fn add_vocab_attempt(session: &VocabSession, attempt: &VocabAttempt) -
         &d,
         &["attempts", "sessions"],
         vec![
-            Write::Put("sessions", to_value(session)),
-            Write::Put("attempts", to_value(attempt)),
+            Write::Put("sessions", to_json(session)),
+            Write::Put("attempts", to_json(attempt)),
         ],
     )
     .await
@@ -168,7 +170,7 @@ pub async fn put_vocab_session(session: &VocabSession) -> Result<()> {
     idb::write(
         &d,
         &["sessions"],
-        vec![Write::Put("sessions", to_value(session))],
+        vec![Write::Put("sessions", to_json(session))],
     )
     .await
 }
@@ -186,7 +188,7 @@ pub async fn clear_vocab_history() -> Result<()> {
 }
 
 pub async fn save_vocab_draft(d: &VocabDraft) -> Result<()> {
-    save_draft_value(VOCAB_DB, to_value(d)).await
+    save_draft_value(VOCAB_DB, to_json(d)).await
 }
 
 pub async fn load_vocab_draft() -> Result<Option<VocabDraft>> {

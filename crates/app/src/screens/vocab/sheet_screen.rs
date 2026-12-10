@@ -3,7 +3,7 @@
 //! 2本指、「移動」の道具（または設定の「ペンだけで書く」のときの指）で動かす。
 //! PDF（問題だけ / 書き込みつき）をダウンロードできる。
 
-use crate::reactive::{effect, memo};
+use crate::reactive::{Rw, effect, memo};
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
 use kakitori_core::vocab::sheet::{circled, sheet_answer_text};
 use leptos::html;
@@ -51,18 +51,18 @@ const ZOOM_BTN: &str = "inline-flex min-h-11 min-w-11 items-center justify-cente
 #[component]
 pub fn SheetScreen() -> impl IntoView {
     let quiz = vocab_quiz();
-    let tool = RwSignal::new(Tool::Pen);
-    let hand = RwSignal::new(false);
-    let zoom = RwSignal::new(1.0_f64);
-    let fit_width = RwSignal::new(0.0_f64);
+    let tool = Rw::new(Tool::Pen);
+    let hand = Rw::new(false);
+    let zoom = Rw::new(1.0_f64);
+    let fit_width = Rw::new(0.0_f64);
     let scroller = NodeRef::<html::Div>::new();
     let page = NodeRef::<html::Div>::new();
-    let redo = RwSignal::new(Vec::<Op>::new());
+    let redo = Rw::new(Vec::<Op>::new());
     let finish = Finish::new(quiz, Route::EnGrade, Route::En);
-    let pdf_busy = RwSignal::new(false);
-    let menu_open = RwSignal::new(false);
-    let pdf_error = RwSignal::new(String::new());
-    let dont_know_open = RwSignal::new(false);
+    let pdf_busy = Rw::new(false);
+    let menu_open = Rw::new(false);
+    let pdf_error = Rw::new(String::new());
+    let dont_know_open = Rw::new(false);
 
     let sheet = memo(move || quiz.sheet.get());
     let ops = quiz.page_ink;
@@ -266,7 +266,7 @@ pub fn SheetScreen() -> impl IntoView {
         }
     });
 
-    let toggle_details = |sig: RwSignal<bool>| {
+    let toggle_details = |sig: Rw<bool>| {
         move |e: web_sys::Event| sig.set(event_target::<web_sys::HtmlDetailsElement>(&e).open())
     };
 
@@ -284,7 +284,7 @@ pub fn SheetScreen() -> impl IntoView {
                         <Icon name=IconName::Close />
                     </button>
                     <span class="font-bold max-md:hidden">{move || format!("小テスト {}問", total.get())}</span>
-                    <details class="relative" prop:open=menu_open on:toggle=toggle_details(menu_open)>
+                    <details class="relative" prop:open=move || menu_open.get() on:toggle=toggle_details(menu_open)>
                         <summary
                             class=format!("{ZOOM_BTN} cursor-pointer list-none gap-1 px-2 [&::-webkit-details-marker]:hidden")
                             aria-label="PDF"
@@ -293,10 +293,10 @@ pub fn SheetScreen() -> impl IntoView {
                             <span class="text-sm max-sm:hidden">"PDF"</span>
                         </summary>
                         <div class="absolute left-0 z-20 mt-1 grid w-60 gap-1 rounded-xl border border-stone-300 bg-white p-2 shadow-lg max-sm:-left-24">
-                            <button class=btn::SMALL disabled=pdf_busy on:click=move |_| download(false)>
+                            <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(false)>
                                 "問題をダウンロード"
                             </button>
-                            <button class=btn::SMALL disabled=pdf_busy on:click=move |_| download(true)>
+                            <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(true)>
                                 "書き込みつきでダウンロード"
                             </button>
                             <Show when=move || ops.with(Vec::is_empty)>
@@ -310,7 +310,7 @@ pub fn SheetScreen() -> impl IntoView {
                         </div>
                     </details>
                     // 「分からない」（2026-12-08 ユーザー要望）: 問題の番号を押すと×で決め、紙面に正しい答えを赤で書く
-                    <details class="relative" prop:open=dont_know_open on:toggle=toggle_details(dont_know_open)>
+                    <details class="relative" prop:open=move || dont_know_open.get() on:toggle=toggle_details(dont_know_open)>
                         <summary
                             class=format!("{ZOOM_BTN} cursor-pointer list-none px-2 text-sm whitespace-nowrap [&::-webkit-details-marker]:hidden")
                             data-testid="dont-know"

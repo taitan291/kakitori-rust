@@ -1,6 +1,6 @@
 //! 手書きの欄・表示・紙面の層（前の版の HandwritingCanvas.svelte、InkView.svelte、SheetInk.svelte）
 
-use crate::reactive::effect;
+use crate::reactive::{Rw, effect};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -71,7 +71,7 @@ pub fn HandwritingCanvas(
 ) -> impl IntoView {
     let container = NodeRef::<html::Div>::new();
     let canvas = NodeRef::<html::Canvas>::new();
-    let size = RwSignal::new(0.0_f64);
+    let size = Rw::new(0.0_f64);
     let ctx: Ctx = Rc::new(RefCell::new(None));
     let live = Rc::new(LiveStroke::default());
     let guards = StoredValue::new_local(None::<(Option<ResizeWatch>, super::input::InputGuard)>);

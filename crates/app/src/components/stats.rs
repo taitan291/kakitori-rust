@@ -1,6 +1,6 @@
 //! 統計の部品（漢字・英単語で共通。前の版の components/stats/*）
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use kakitori_core::config::WEAK_MIN_ATTEMPTS;
 use kakitori_core::format::format_rate;
 use kakitori_core::kanji::stats::KanjiItem;
@@ -336,7 +336,7 @@ pub fn WeakPanel<T: HasStat>(
             None => i.clone(),
         })
     });
-    let selected = RwSignal::new(Vec::<String>::new());
+    let selected = Rw::new(Vec::<String>::new());
     let targets = memo(move || {
         if selectable {
             selected.get()
@@ -479,12 +479,12 @@ pub fn ItemBrowser<T: HasStat>(
 ) -> impl IntoView {
     const PAGE: usize = 200;
     const SELECT: &str = "min-h-11 rounded-lg border border-stone-300 bg-white px-2 text-base";
-    let group = RwSignal::new(String::new());
-    let status = RwSignal::new(None::<ItemStatus>);
-    let query = RwSignal::new(String::new());
-    let sort_key = RwSignal::new(ItemSortKey::Order);
-    let reverse = RwSignal::new(false);
-    let limit = RwSignal::new(PAGE);
+    let group = Rw::new(String::new());
+    let status = Rw::new(None::<ItemStatus>);
+    let query = Rw::new(String::new());
+    let sort_key = Rw::new(ItemSortKey::Order);
+    let reverse = Rw::new(false);
+    let limit = Rw::new(PAGE);
 
     let shown = memo(move || {
         let g = group.get();
@@ -696,7 +696,7 @@ pub fn StatsView<T: HasStat>(
     #[prop(optional)]
     extra: Option<ViewFn>,
 ) -> impl IntoView {
-    let tab = RwSignal::new(Tab::Summary);
+    let tab = Rw::new(Tab::Summary);
     let badge = StoredValue::new(badge);
     let extra = StoredValue::new(extra);
     let pick = Callback::new(move |row: GroupRow| on_start.run(row.ids));

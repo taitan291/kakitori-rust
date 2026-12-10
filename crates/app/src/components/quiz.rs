@@ -1,6 +1,6 @@
 //! 出題中の部品（漢字・英単語・練習で共通。前の版の QuizNav・QuizTop・ResultScore・ToolBar・CountPicker・layout/*）
 
-use crate::reactive::effect;
+use crate::reactive::{Rw, effect};
 use kakitori_core::ink::Tool;
 use kakitori_core::picker::ALL_QUESTIONS;
 use leptos::prelude::*;
@@ -329,14 +329,14 @@ pub fn CountPicker(
     const PRESETS: [usize; 4] = [5, 10, 20, 30];
     // 初期値だけを使う（以後はこの部品の中で持つ）
     let initial = value.get_untracked();
-    let mode = RwSignal::new(if initial == ALL_QUESTIONS {
+    let mode = Rw::new(if initial == ALL_QUESTIONS {
         M::All
     } else if PRESETS.contains(&initial) {
         M::P(initial)
     } else {
         M::Custom
     });
-    let custom = RwSignal::new(if initial == ALL_QUESTIONS {
+    let custom = Rw::new(if initial == ALL_QUESTIONS {
         10.0
     } else {
         initial as f64

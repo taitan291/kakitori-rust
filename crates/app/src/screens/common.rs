@@ -1,5 +1,6 @@
 //! 漢字・英単語で共通の画面（トップ・設定・試し書き・JSONの読み込み・クリア）
 
+use crate::reactive::Rw;
 use kakitori_core::backup::{
     BackupData, BackupKind, MergePlan, ParseBackupError, backup_contents, collect_backups,
     parse_backup, plan_merge,
@@ -82,12 +83,12 @@ async fn persist_state() -> PersistState {
 /// 設定・データ管理
 #[component]
 pub fn SettingsScreen() -> impl IntoView {
-    let message = RwSignal::new(String::new());
-    let import_open = RwSignal::new(false);
-    let clear_open = RwSignal::new(false);
-    let persist = RwSignal::new(None::<PersistState>);
-    let last_kanji = RwSignal::new(last_export_at(BackupKind::Kanji));
-    let last_vocab = RwSignal::new(last_export_at(BackupKind::Vocab));
+    let message = Rw::new(String::new());
+    let import_open = Rw::new(false);
+    let clear_open = Rw::new(false);
+    let persist = Rw::new(None::<PersistState>);
+    let last_kanji = Rw::new(last_export_at(BackupKind::Kanji));
+    let last_vocab = Rw::new(last_export_at(BackupKind::Vocab));
     spawn(async move {
         let _ = vocab_history().load().await;
     });
@@ -286,11 +287,11 @@ fn ImportDialog(
     #[prop(into)] on_close: Callback<()>,
     #[prop(into)] on_done: Callback<String>,
 ) -> impl IntoView {
-    let files = RwSignal::new(Vec::<PickedFile>::new());
-    let plan = RwSignal::new(None::<MergePlan<Session, Attempt>>);
-    let vocab_plan = RwSignal::new(None::<MergePlan<VocabSession, VocabAttempt>>);
-    let error = RwSignal::new(String::new());
-    let busy = RwSignal::new(false);
+    let files = Rw::new(Vec::<PickedFile>::new());
+    let plan = Rw::new(None::<MergePlan<Session, Attempt>>);
+    let vocab_plan = Rw::new(None::<MergePlan<VocabSession, VocabAttempt>>);
+    let error = Rw::new(String::new());
+    let busy = Rw::new(false);
     let input_ref = NodeRef::<leptos::html::Input>::new();
 
     let reset = move || {
@@ -530,10 +531,10 @@ fn ClearDialog(
     #[prop(into)] on_close: Callback<()>,
     #[prop(into)] on_done: Callback<String>,
 ) -> impl IntoView {
-    let typed = RwSignal::new(String::new());
-    let busy = RwSignal::new(false);
-    let exported = RwSignal::new(false);
-    let target = RwSignal::new(ClearTarget::Both);
+    let typed = Rw::new(String::new());
+    let busy = Rw::new(false);
+    let exported = Rw::new(false);
+    let target = Rw::new(ClearTarget::Both);
 
     let close = move || {
         typed.set(String::new());
@@ -641,11 +642,11 @@ fn ClearDialog(
 /// 試し書き（フェーズ3の確認用）
 #[component]
 pub fn TrialScreen() -> impl IntoView {
-    let ops = RwSignal::new(Vec::<Op>::new());
-    let redo = RwSignal::new(Vec::<Op>::new());
-    let tool = RwSignal::new(Tool::Pen);
-    let pen_only = RwSignal::new(false);
-    let last_ms = RwSignal::new(0.0_f64);
+    let ops = Rw::new(Vec::<Op>::new());
+    let redo = Rw::new(Vec::<Op>::new());
+    let tool = Rw::new(Tool::Pen);
+    let pen_only = Rw::new(false);
+    let last_ms = Rw::new(0.0_f64);
     let apply = move |f: &dyn Fn(&mut Vec<Op>, &mut Vec<Op>)| {
         let (mut o, mut r) = (ops.get_untracked(), redo.get_untracked());
         f(&mut o, &mut r);

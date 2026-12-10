@@ -1,6 +1,6 @@
 //! 復習の出題（仕様書 6.3）。連続正解の少ないもの、間違いの多いものを優先
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use std::collections::HashSet;
 
 use kakitori_core::format::format_remaining;
@@ -24,7 +24,7 @@ use crate::state::settings::settings;
 pub fn ReviewScreen() -> impl IntoView {
     let q = questions();
     let h = history();
-    let wanted = RwSignal::new(settings().with_untracked(|s| s.last_count));
+    let wanted = Rw::new(settings().with_untracked(|s| s.last_count));
     let all_count = memo(move || h.review.with(|r| r.len()));
     // 復習リストにある問題（範囲の選択肢はこの中の回だけ）
     let review_questions = memo(move || {
@@ -38,7 +38,7 @@ pub fn ReviewScreen() -> impl IntoView {
         })
     });
     // 範囲。None は「すべての回」
-    let chosen = RwSignal::new(None::<RangeSpec>);
+    let chosen = Rw::new(None::<RangeSpec>);
     let range = memo(move || {
         chosen
             .get()

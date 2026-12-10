@@ -177,6 +177,12 @@ fn invalid(d: &str) -> ParseBackupError {
     ParseBackupError::Invalid(Some(d.to_string()))
 }
 
+/// JSON の値を型に読む。文字列に戻してから読む（from_value を使わないのは、IndexedDB から読むときと
+/// 同じ読み方にして wasm を小さくするため。結果は from_value と同じ）
+fn from_tree<T: serde::de::DeserializeOwned>(v: &Value) -> Option<T> {
+    serde_json::from_str(&v.to_string()).ok()
+}
+
 /// 読み込んだJSONを検査する（仕様書 7.5）。古い版は変換、新しい版と format 違いは拒否
 pub fn parse_backup(input: &str) -> Result<BackupData, ParseBackupError> {
     let value: Value = serde_json::from_str(input).map_err(|_| ParseBackupError::NotJson)?;
@@ -242,14 +248,8 @@ pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> 
                 return Err(invalid(&format!("vocab.sessions[{i}]")));
             }
             Some(VocabRecords {
-                sessions: vs
-                    .iter()
-                    .filter_map(|s| serde_json::from_value(s.clone()).ok())
-                    .collect(),
-                attempts: va
-                    .iter()
-                    .filter_map(|a| serde_json::from_value(a.clone()).ok())
-                    .collect(),
+                sessions: vs.iter().filter_map(from_tree).collect(),
+                attempts: va.iter().filter_map(from_tree).collect(),
             })
         }
     };
@@ -260,14 +260,8 @@ pub fn parse_backup_value(value: Value) -> Result<BackupData, ParseBackupError> 
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        sessions: sessions
-            .iter()
-            .filter_map(|s| serde_json::from_value(s.clone()).ok())
-            .collect(),
-        attempts: attempts
-            .iter()
-            .filter_map(|a| serde_json::from_value(a.clone()).ok())
-            .collect(),
+        sessions: sessions.iter().filter_map(from_tree).collect(),
+        attempts: attempts.iter().filter_map(from_tree).collect(),
         vocab,
     })
 }

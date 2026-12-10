@@ -2,7 +2,7 @@
 //! A・B は例文の中の形が答え、C は日本語の訳が答え。枠は漢字と共通の GradingFrame。
 //! 紙の小テスト（仕様書 13.4.1）は答えの場所を広げて紙面ごと見せる（はみ出した字も入れる）
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use kakitori_core::ink::{Rect, grading_rect};
 use kakitori_core::vocab::sheet::sheet_answer_text;
 use leptos::html;
@@ -50,10 +50,10 @@ pub fn GradingScreen() -> impl IntoView {
             None => 0.0,
         })
     });
-    let whole = RwSignal::new(false);
-    let pdf_busy = RwSignal::new(false);
-    let menu_open = RwSignal::new(false);
-    let pdf_error = RwSignal::new(String::new());
+    let whole = Rw::new(false);
+    let pdf_busy = Rw::new(false);
+    let menu_open = Rw::new(false);
+    let pdf_error = Rw::new(String::new());
     let sheet_answers = memo(move || {
         let ids = quiz.quiz.with(|q| {
             q.as_ref()
@@ -155,13 +155,13 @@ pub fn GradingScreen() -> impl IntoView {
                             <button class=btn::SMALL on:click=move |_| whole.update(|w| *w = !*w)>
                                 {move || if whole.get() { "この問題だけ見る" } else { "紙面全体（赤で解答）" }}
                             </button>
-                            <details class="relative" prop:open=menu_open on:toggle=move |e| menu_open.set(event_target::<web_sys::HtmlDetailsElement>(&e).open())>
+                            <details class="relative" prop:open=move || menu_open.get() on:toggle=move |e| menu_open.set(event_target::<web_sys::HtmlDetailsElement>(&e).open())>
                                 <summary class=format!("{} cursor-pointer list-none [&::-webkit-details-marker]:hidden", btn::SMALL)>"PDF"</summary>
                                 <div class="absolute bottom-full left-0 z-20 mb-1 grid w-56 gap-1 rounded-xl border border-stone-300 bg-white p-2 shadow-lg">
-                                    <button class=btn::SMALL disabled=pdf_busy on:click=move |_| download(false)>
+                                    <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(false)>
                                         "解答のPDF"
                                     </button>
-                                    <button class=btn::SMALL disabled=pdf_busy on:click=move |_| download(true)>
+                                    <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(true)>
                                         "書き込み＋解答のPDF"
                                     </button>
                                 </div>

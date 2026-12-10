@@ -3,7 +3,7 @@
 //! 採点も記録もしないので、復習リストや統計は変わらない。手書きも保存しない。
 //! 結果画面・復習画面から来たとき（練習の予定がある）は、予定の問題だけを練習し、最後にその回を始める。
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
@@ -54,15 +54,15 @@ fn plan_text(k: PlanKind) -> PlanText {
 pub fn PracticeScreen() -> impl IntoView {
     let q = questions();
     let h = history();
-    let source = RwSignal::new(PracticeSource::Review);
-    let shuffled = RwSignal::new(false);
-    let seed = RwSignal::new(0u32);
-    let hidden = RwSignal::new(false);
-    let index = RwSignal::new(0usize);
-    let tool = RwSignal::new(Tool::Pen);
+    let source = Rw::new(PracticeSource::Review);
+    let shuffled = Rw::new(false);
+    let seed = Rw::new(0u32);
+    let hidden = Rw::new(false);
+    let index = Rw::new(0usize);
+    let tool = Rw::new(Tool::Pen);
     // 問題ごとの手書きとやり直しの列（この画面の中だけ）
-    let inks = RwSignal::new(HashMap::<String, Vec<Op>>::new());
-    let redos = RwSignal::new(HashMap::<String, Vec<Op>>::new());
+    let inks = Rw::new(HashMap::<String, Vec<Op>>::new());
+    let redos = Rw::new(HashMap::<String, Vec<Op>>::new());
 
     let by_question = memo(move || q.list.with(|l| h.stats(l, None).by_question));
     let list_of = move |s: PracticeSource| {
@@ -95,8 +95,8 @@ pub fn PracticeScreen() -> impl IntoView {
     };
 
     // 範囲。None は「すべての回」（対象を切り替えたら戻す）
-    let chosen = RwSignal::new(None::<RangeSpec>);
-    let range_open = RwSignal::new(false);
+    let chosen = Rw::new(None::<RangeSpec>);
+    let range_open = Rw::new(false);
     let source_list = memo(move || match source.get() {
         PracticeSource::Review => review_list.get(),
         PracticeSource::Missed => missed_list.get(),

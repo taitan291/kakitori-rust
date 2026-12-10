@@ -6,7 +6,7 @@ pub mod ui;
 pub mod vocab;
 pub mod write;
 
-use crate::reactive::{effect, memo};
+use crate::reactive::{Rw, effect, memo};
 use leptos::prelude::*;
 
 use crate::components::{Dialog, LoadGate, btn};
@@ -20,8 +20,8 @@ use crate::storage::repos::request_persist;
 
 #[component]
 pub fn App() -> impl IntoView {
-    let startup_error = RwSignal::new(String::new());
-    let vocab_error = RwSignal::new(String::new());
+    let startup_error = Rw::new(String::new());
+    let vocab_error = Rw::new(String::new());
     let vocab_started = StoredValue::new(false);
 
     spawn(async move {

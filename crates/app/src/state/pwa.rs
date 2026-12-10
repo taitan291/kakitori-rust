@@ -1,6 +1,7 @@
 //! Service Worker の登録と「更新があります」（設計計画書 4.2）。
 //! 新しい版は、出題中ではないときに利用者が押して反映する（前の版の registerType: "prompt" と同じ）
 
+use crate::reactive::Rw;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -12,14 +13,14 @@ use crate::global;
 
 #[derive(Clone, Copy)]
 pub struct Pwa {
-    pub need_refresh: RwSignal<bool>,
+    pub need_refresh: Rw<bool>,
     reg: StoredValue<Option<ServiceWorkerRegistration>, LocalStorage>,
 }
 
 global!(
     pub fn pwa() -> Pwa {
         Pwa {
-            need_refresh: RwSignal::new(false),
+            need_refresh: Rw::new(false),
             reg: StoredValue::new_local(None),
         }
     }

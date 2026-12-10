@@ -27,8 +27,8 @@
 | 項目 | 選択 | 理由・前の版との違い |
 | --- | --- | --- |
 | 言語 | Rust（edition 2024、`rust-toolchain.toml` の stable） | データ形式（解答記録、バックアップJSON）の取り違えを型で防ぐ |
-| 画面 | Leptos 0.8（CSR。WebAssembly にしてブラウザで動かす） | 前の版は Svelte 5。signal（`RwSignal`・`Memo`）で状態を持つ |
-| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。wasm32 では Leptos の `erase_components` を使う（`.cargo/config.toml`。部品の型を消して、型ごとに同じコードが増えないようにする）。Memo・Effect は `reactive.rs` の `memo`・`effect` で作る（関数を箱に入れて、中身のコードを値の型ごとに1つにする）。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
+| 画面 | Leptos 0.8（CSR。WebAssembly にしてブラウザで動かす） | 前の版は Svelte 5。signal で状態を持つ（`reactive.rs` の `Rw`・`Mm`。Leptos の `RwSignal`・`Memo` に値の型を消して入れたもので、使い方は同じ） |
+| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。wasm32 では Leptos の `erase_components` を使う（`.cargo/config.toml`。部品の型を消して、型ごとに同じコードが増えないようにする）。状態は `RwSignal`・`Memo`・`Effect` を直接使わず `reactive.rs` の `Rw`・`memo`（`Mm`）・`effect` で作る（値と関数を箱に入れて、Leptos の中身のコードが値の型ごとに増えないようにする）。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
 | 画面の切り替え | 自前の小さなハッシュルーター（`#/kanji`、`#/en/list` など。`state/router.rs`） | 前の版と同じ。同じ画面への移動では画面を作り直さない |
 | IndexedDB | 自前の小さな包み（`storage/idb.rs`、web-sys） | 前の版は `idb` ライブラリ。名前・版・ストアは同じ |
 | 手書きの線 | perfect-freehand（MIT）の getStroke を Rust に移したもの（`core/src/freehand.rs`） | 計算の順番も元の v1.2.2 と同じで、同じ線になる |
@@ -66,7 +66,7 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 │   │   ├── src/
 │   │   │   ├── main.rs
 │   │   │   ├── dom.rs            ← window・localStorage・タイマー・ダウンロードなど
-│   │   │   ├── reactive.rs       ← Memo・Effect を作る関数（memo・effect。wasm を小さくするため）
+│   │   │   ├── reactive.rs       ← signal（Rw・Mm）と memo・effect。値の型を消して wasm を小さくする
 │   │   │   ├── storage/          ← IndexedDB（idb.rs）と記録の出し入れ（repos.rs）
 │   │   │   ├── handwriting/      ← 手書きの欄（canvas.rs）・入力（input.rs）・描画（renderer.rs）
 │   │   │   ├── state/            ← 状態（router・settings・data・kanji・vocab・quiz・launcher・export・pwa・speech）
@@ -173,7 +173,7 @@ DOM、IndexedDB、localStorage を使いません。時刻や乱数は引数で�
 
 | モジュール | 責任 |
 | --- | --- |
-| `idb.rs` | IndexedDB の小さな包み（開く・版を上げる・読み書き・1つのトランザクションでまとめて書く）。値は JSON を通して出し入れする。全部を読むときは1つの JSON の文字列にしてから読む（1件ずつだと記録が多いとき遅い） |
+| `idb.rs` | IndexedDB の小さな包み（開く・版を上げる・読み書き・1つのトランザクションでまとめて書く）。値は JSON を通して出し入れする（書くときは `serde_json::to_string_pretty` の文字列を JSON.parse する。バックアップの書き出しと同じ書き方にして wasm を小さくするため）。全部を読むときは1つの JSON の文字列にしてから読む（1件ずつだと記録が多いとき遅い） |
 | `repos.rs` | 名前（`kanji-study`・`kanji-study-vocab`）、版、ストアの定義。`attempts`・`sessions`・`draft` の出し入れ、統合、全削除 |
 
 localStorage の読み書きは `dom.rs`（読めない・保存できないときも例外を出さずに動かす）。

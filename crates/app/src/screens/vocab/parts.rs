@@ -1,6 +1,6 @@
 //! 英単語の画面で共通の表示（訳・例文・問題文・正しい答え・自分の答え）
 
-use crate::reactive::memo;
+use crate::reactive::{Mm, memo};
 use kakitori_core::draft::InputMethod;
 use kakitori_core::vocab::meaning::{context_hits, context_label};
 use kakitori_core::vocab::modes::{TestKind, mode_info};
@@ -16,14 +16,14 @@ use crate::state::vocab::words;
 /// 今の問題の単語・問題の形・語群（解答と採点の画面で共通）
 #[derive(Clone, Copy)]
 pub struct CurrentWord {
-    pub word: Memo<Option<Word>>,
-    pub kind: Memo<TestKind>,
+    pub word: Mm<Option<Word>>,
+    pub kind: Mm<TestKind>,
     /// A の語群の単語
-    pub choices: Memo<Vec<Word>>,
+    pub choices: Mm<Vec<Word>>,
 }
 
 impl CurrentWord {
-    pub fn new(quiz: HwQuiz, index: Memo<usize>) -> Self {
+    pub fn new(quiz: HwQuiz, index: Mm<usize>) -> Self {
         CurrentWord {
             word: memo(move || {
                 quiz.question_id(index.get())

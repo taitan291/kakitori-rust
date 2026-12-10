@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode};
 
-use crate::dom::{from_json, to_json, window};
+use crate::dom::{to_json, window};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -124,12 +124,17 @@ pub async fn get(db: &IdbDatabase, store: &str, key: &str) -> Result<Option<Valu
     Ok(to_json(&v))
 }
 
+/// JSON の文字列を JavaScript の値にする
+fn parse_json(s: &str) -> JsValue {
+    js_sys::JSON::parse(s).unwrap_or(JsValue::NULL)
+}
+
 /// 1つのトランザクションで行う書き込み
 pub enum Write {
-    /// キーパスのあるストアに入れる
-    Put(&'static str, Value),
-    /// キーを指定して入れる
-    PutKey(&'static str, Value, &'static str),
+    /// キーパスのあるストアに入れる（値は JSON の文字列）
+    Put(&'static str, String),
+    /// キーを指定して入れる（値は JSON の文字列）
+    PutKey(&'static str, String, &'static str),
     Delete(&'static str, &'static str),
     Clear(&'static str),
 }
@@ -145,10 +150,10 @@ pub async fn write(db: &IdbDatabase, stores: &[&str], ops: Vec<Write>) -> Result
         .map_err(err)?;
     for op in ops {
         let r = match op {
-            Write::Put(s, v) => tx.object_store(s).and_then(|st| st.put(&from_json(&v))),
+            Write::Put(s, v) => tx.object_store(s).and_then(|st| st.put(&parse_json(&v))),
             Write::PutKey(s, v, k) => tx
                 .object_store(s)
-                .and_then(|st| st.put_with_key(&from_json(&v), &JsValue::from_str(k))),
+                .and_then(|st| st.put_with_key(&parse_json(&v), &JsValue::from_str(k))),
             Write::Delete(s, k) => tx
                 .object_store(s)
                 .and_then(|st| st.delete(&JsValue::from_str(k))),

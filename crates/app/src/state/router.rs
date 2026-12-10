@@ -1,5 +1,6 @@
 //! 小さなハッシュルーター（設計計画書 2章）。#/setup などを画面の名前に対応させる
 
+use crate::reactive::Rw;
 use leptos::prelude::*;
 
 use crate::dom::{location_hash, window};
@@ -109,8 +110,8 @@ impl Route {
 }
 
 global!(
-    fn route_signal() -> RwSignal<Route> {
-        RwSignal::new(Route::parse(&location_hash()))
+    fn route_signal() -> Rw<Route> {
+        Rw::new(Route::parse(&location_hash()))
     }
 );
 

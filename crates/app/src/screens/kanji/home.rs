@@ -1,6 +1,6 @@
 //! 漢字のホーム
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use kakitori_core::backup::BackupKind;
 use kakitori_core::format::format_remaining;
 use kakitori_core::test_index::test_label;
@@ -22,7 +22,7 @@ pub fn HomeScreen() -> impl IntoView {
     let q = questions();
     let h = history();
     let quiz = kanji_quiz();
-    let show_hint = RwSignal::new(
+    let show_hint = Rw::new(
         is_ios() && !is_standalone() && read_local(INSTALL_HINT_KEY).as_deref() != Some("1"),
     );
     let last_export = last_export_at(BackupKind::Kanji);

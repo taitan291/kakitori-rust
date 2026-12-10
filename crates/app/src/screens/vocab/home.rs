@@ -1,6 +1,6 @@
 //! 英単語のホーム（仕様書 13.3）: 範囲、出題する単語、問題数、小テスト・テスト（4択）・テスト（書く）・練習のモードを選ぶ
 
-use crate::reactive::{effect, memo};
+use crate::reactive::{Rw, effect, memo};
 use kakitori_core::format::js_round;
 use kakitori_core::settings::VocabTarget;
 use kakitori_core::test_index::{
@@ -73,9 +73,9 @@ pub fn HomeScreen() -> impl IntoView {
     let quiz = vocab_quiz();
 
     let initial = sanitize_vocab_range(vs.with_untracked(|s| s.range), w.max.get_untracked());
-    let from_text = RwSignal::new(initial.from.to_string());
-    let to_text = RwSignal::new(initial.to.to_string());
-    let notice = RwSignal::new(String::new());
+    let from_text = Rw::new(initial.from.to_string());
+    let to_text = Rw::new(initial.to.to_string());
+    let notice = Rw::new(String::new());
 
     let parsed = memo(move || parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
     let range = memo(move || parsed.get().unwrap_or(initial));
@@ -177,8 +177,8 @@ pub fn HomeScreen() -> impl IntoView {
     });
 
     const SUMMARY_ROW: &str = "flex min-h-14 cursor-pointer list-none items-center gap-3";
-    let range_open = RwSignal::new(false);
-    let target_open = RwSignal::new(false);
+    let range_open = Rw::new(false);
+    let target_open = Rw::new(false);
     // 範囲が正しくないときは開いて、どこを直すか見せる
     effect(move || {
         if !ok.get() {

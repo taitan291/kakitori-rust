@@ -9,7 +9,6 @@ use kakitori_core::vocab::modes::{TestMode, VocabMode, needs_sentence};
 use kakitori_core::vocab::paper::{EXAM_SIZE, VocabPaper, build_paper};
 use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::words::{Word, blank_info};
-use leptos::prelude::*;
 
 use super::sheet::make_sheet;
 use crate::state::launcher::launcher;

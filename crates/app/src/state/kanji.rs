@@ -1,6 +1,6 @@
 //! 漢字の問題データ・解答記録・練習の予定（前の版の state/kanji/*）
 
-use crate::reactive::memo;
+use crate::reactive::{Mm, Rw, memo};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::backup::MergePlan;
@@ -14,7 +14,6 @@ use kakitori_core::review::{ReviewList, compute_review, review_breakdown};
 use kakitori_core::settings::{KANJI_TEST_KEY, kanji_tests_to_string, parse_kanji_tests};
 use kakitori_core::test_index::KanjiTest;
 use kakitori_core::types::{Attempt, Mode, Question, RangeSpec, Session};
-use leptos::prelude::*;
 
 use super::LoadStatus;
 use super::data::{FetchError, fetch_data, load_test_index};
@@ -25,31 +24,31 @@ use crate::storage::repos;
 /// 問題データの取得と保持（設計計画書 4.2 state）
 #[derive(Clone, Copy)]
 pub struct Questions {
-    pub status: RwSignal<LoadStatus>,
+    pub status: Rw<LoadStatus>,
     /// すべてのテストの問題
-    pub all: RwSignal<Vec<Question>>,
+    pub all: Rw<Vec<Question>>,
     /// 漢字のテスト（新しい順。仕様書 9.6）
-    pub tests: RwSignal<Vec<KanjiTest>>,
+    pub tests: Rw<Vec<KanjiTest>>,
     /// 選んでいるテストのID。None は「すべてのテスト」、空は「1つも選んでいない」
-    pub test_ids: RwSignal<Option<Vec<String>>>,
+    pub test_ids: Rw<Option<Vec<String>>>,
     /// 選んでいるテスト（新しい順）。すべてのテストを選んでいるときと、覚えているIDが
     /// どれも一覧にないときは None（「すべて」として扱う）。1つも選んでいなければ空
-    pub selected_tests: Memo<Option<Vec<KanjiTest>>>,
+    pub selected_tests: Mm<Option<Vec<KanjiTest>>>,
     /// テストのチェックを全部外している（出題・復習・練習・一覧・統計に進めない）
-    pub none_selected: Memo<bool>,
+    pub none_selected: Mm<bool>,
     /// 出題・一覧・復習・練習・統計で使う問題（選んでいるテストの問題）
-    pub list: Memo<Vec<Question>>,
+    pub list: Mm<Vec<Question>>,
     /// テストをしぼっているときは、その問題のID。「すべて」なら None（記録をしぼらない）
-    pub scope: Memo<Option<HashSet<String>>>,
+    pub scope: Mm<Option<HashSet<String>>>,
     /// IDから問題を引く（テストを選んでいても、すべての問題から引く）
-    pub by_id: Memo<HashMap<String, Question>>,
+    pub by_id: Mm<HashMap<String, Question>>,
 }
 
 global!(
     pub fn questions() -> Questions {
-        let all = RwSignal::new(Vec::<Question>::new());
-        let tests = RwSignal::new(Vec::<KanjiTest>::new());
-        let test_ids = RwSignal::new(parse_kanji_tests(read_local(KANJI_TEST_KEY).as_deref()));
+        let all = Rw::new(Vec::<Question>::new());
+        let tests = Rw::new(Vec::<KanjiTest>::new());
+        let test_ids = Rw::new(parse_kanji_tests(read_local(KANJI_TEST_KEY).as_deref()));
         let selected_tests = memo(move || {
             let ids = test_ids.get()?;
             if ids.is_empty() {
@@ -91,7 +90,7 @@ global!(
         let by_id =
             memo(move || all.with(|a| a.iter().map(|q| (q.id.clone(), q.clone())).collect()));
         Questions {
-            status: RwSignal::new(LoadStatus::Idle),
+            status: Rw::new(LoadStatus::Idle),
             all,
             tests,
             test_ids,
@@ -196,22 +195,22 @@ pub struct KanjiStats {
 /// 解答記録の保持と、復習の派生値（設計計画書 4.2 state）
 #[derive(Clone, Copy)]
 pub struct KanjiHistory {
-    pub loaded: RwSignal<bool>,
-    pub attempts: RwSignal<Vec<Attempt>>,
-    pub sessions: RwSignal<Vec<Session>>,
-    pub review: Memo<ReviewList>,
-    pub breakdown: Memo<Vec<usize>>,
+    pub loaded: Rw<bool>,
+    pub attempts: Rw<Vec<Attempt>>,
+    pub sessions: Rw<Vec<Session>>,
+    pub review: Mm<ReviewList>,
+    pub breakdown: Mm<Vec<usize>>,
 }
 
 global!(
     pub fn history() -> KanjiHistory {
-        let attempts = RwSignal::new(Vec::<Attempt>::new());
+        let attempts = Rw::new(Vec::<Attempt>::new());
         let review = memo(move || attempts.with(|a| compute_review(a, GRADUATE_STREAK)));
         let breakdown = memo(move || review.with(|r| review_breakdown(r, GRADUATE_STREAK)));
         KanjiHistory {
-            loaded: RwSignal::new(false),
+            loaded: Rw::new(false),
             attempts,
-            sessions: RwSignal::new(Vec::new()),
+            sessions: Rw::new(Vec::new()),
             review,
             breakdown,
         }
@@ -318,7 +317,7 @@ pub struct PracticePlan {
 }
 
 global!(
-    pub fn practice_plan() -> RwSignal<Option<PracticePlan>> {
-        RwSignal::new(None)
+    pub fn practice_plan() -> Rw<Option<PracticePlan>> {
+        Rw::new(None)
     }
 );

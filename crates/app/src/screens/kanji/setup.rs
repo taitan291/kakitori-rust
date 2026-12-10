@@ -1,6 +1,6 @@
 //! 出題の設定（仕様書 9.4）
 
-use crate::reactive::memo;
+use crate::reactive::{Rw, memo};
 use std::collections::HashSet;
 
 use kakitori_core::kanji::questions::list_rounds;
@@ -25,7 +25,7 @@ pub fn SetupScreen() -> impl IntoView {
     let q = questions();
     let s = settings();
     // 前回始めたときの範囲から始める（初めてなら、すべての回）。None はまだ変えていない
-    let chosen = RwSignal::new(None::<RangeSpec>);
+    let chosen = Rw::new(None::<RangeSpec>);
     let range = memo(move || {
         chosen.get().unwrap_or_else(|| {
             q.list.with(|l| {
@@ -35,13 +35,13 @@ pub fn SetupScreen() -> impl IntoView {
             })
         })
     });
-    let wanted = RwSignal::new(s.with_untracked(|s| s.last_count));
+    let wanted = Rw::new(s.with_untracked(|s| s.last_count));
     let ids = memo(move || range.with(|r| q.list.with(|l| resolve_range(l, r))));
     let count = memo(move || resolve_count(wanted.get(), ids.with(Vec::len)));
 
     // 最後の解答が × の問題・まだ解いていない問題を、それぞれ優先できる
-    let prioritize_wrong = RwSignal::new(s.with_untracked(|s| s.prioritize_wrong));
-    let prioritize_unanswered = RwSignal::new(s.with_untracked(|s| s.prioritize_unanswered));
+    let prioritize_wrong = Rw::new(s.with_untracked(|s| s.prioritize_wrong));
+    let prioritize_unanswered = Rw::new(s.with_untracked(|s| s.prioritize_unanswered));
     let latest = memo(move || history().attempts.with(|a| latest_results(a)));
     let priority = memo(move || ids.with(|i| latest.with(|l| priority_ids(i, l))));
     let any_priority = move || prioritize_wrong.get() || prioritize_unanswered.get();

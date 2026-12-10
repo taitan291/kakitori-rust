@@ -1,7 +1,7 @@
 //! 書いて答える画面（漢字・英単語の1問ずつの画面と、紙の小テスト）で共通の部分:
 //! 手書きの取り消し・やり直し、キー操作、「次／採点へ進む／答え合わせ」、未記入の確認、中断の確認
 
-use crate::reactive::memo;
+use crate::reactive::{Mm, Rw, memo};
 use std::collections::HashMap;
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
@@ -18,15 +18,15 @@ use crate::state::spawn;
 /// 書いている問題の手書きと「やり直し」の列（画面を離れたら消える）
 #[derive(Clone, Copy)]
 pub struct InkPad {
-    pub tool: RwSignal<Tool>,
-    redo: RwSignal<HashMap<usize, Vec<Op>>>,
+    pub tool: Rw<Tool>,
+    redo: Rw<HashMap<usize, Vec<Op>>>,
 }
 
 impl InkPad {
     pub fn new() -> Self {
         InkPad {
-            tool: RwSignal::new(Tool::Pen),
-            redo: RwSignal::new(HashMap::new()),
+            tool: Rw::new(Tool::Pen),
+            redo: Rw::new(HashMap::new()),
         }
     }
     pub fn redo_of(self, i: usize) -> Vec<Op> {
@@ -66,9 +66,9 @@ pub struct Finish {
     grading: Route,
     /// 中断・破棄したときに戻るホーム
     home: Route,
-    blanks: RwSignal<Vec<usize>>,
-    confirm_blank: RwSignal<bool>,
-    pub confirm_quit: RwSignal<bool>,
+    blanks: Rw<Vec<usize>>,
+    confirm_blank: Rw<bool>,
+    pub confirm_quit: Rw<bool>,
 }
 
 impl Finish {
@@ -77,9 +77,9 @@ impl Finish {
             quiz,
             grading,
             home,
-            blanks: RwSignal::new(Vec::new()),
-            confirm_blank: RwSignal::new(false),
-            confirm_quit: RwSignal::new(false),
+            blanks: Rw::new(Vec::new()),
+            confirm_blank: Rw::new(false),
+            confirm_quit: Rw::new(false),
         }
     }
 
@@ -163,7 +163,7 @@ pub fn FinishDialogs(finish: Finish, #[prop(optional)] back_to_blank: bool) -> i
 /// 「中断しますか？」
 #[component]
 pub fn QuitDialog(
-    open: RwSignal<bool>,
+    open: Rw<bool>,
     on_discard: impl Fn() + Send + Sync + Copy + 'static,
     on_suspend: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
@@ -208,15 +208,15 @@ pub struct QuestionFlow {
     quiz: HwQuiz,
     pub pad: InkPad,
     pub finish: Finish,
-    pub index: Memo<usize>,
-    pub total: Memo<usize>,
+    pub index: Mm<usize>,
+    pub total: Mm<usize>,
     /// 今の問題の手書き
-    pub ops: Memo<Vec<Op>>,
-    pub redo: Memo<Vec<Op>>,
+    pub ops: Mm<Vec<Op>>,
+    pub redo: Mm<Vec<Op>>,
     /// 1問ずつ採点する回: 答え合わせをした問題は、その場で採点の画面にする
-    pub each: Memo<bool>,
+    pub each: Mm<bool>,
     /// 答え合わせ中か、「分からない」を押した問題（まとめて採点の回も、すぐ正しい答えを見せる）
-    pub show_answer: Memo<bool>,
+    pub show_answer: Mm<bool>,
 }
 
 impl QuestionFlow {

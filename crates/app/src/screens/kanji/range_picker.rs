@@ -1,6 +1,6 @@
 //! 出題範囲の指定（仕様書 9.4）。回の選択と「始まり〜終わり」を足し合わせられる
 
-use crate::reactive::{effect, memo};
+use crate::reactive::{Rw, effect, memo};
 use kakitori_core::kanji::questions::list_rounds;
 use kakitori_core::kanji::range::resolve_range;
 use kakitori_core::test_index::{RoundGroup, group_rounds_by_test, test_label};
@@ -40,10 +40,10 @@ pub fn RangePicker(
         })
     };
 
-    let from_round = RwSignal::new(0_i64);
-    let from_number = RwSignal::new(0_i64);
-    let to_round = RwSignal::new(0_i64);
-    let to_number = RwSignal::new(0_i64);
+    let from_round = Rw::new(0_i64);
+    let from_number = Rw::new(0_i64);
+    let to_round = Rw::new(0_i64);
+    let to_number = Rw::new(0_i64);
     effect(move || {
         if from_round.get() == 0
             && let Some(first) = rounds.with(|r| r.first().copied())
@@ -161,7 +161,7 @@ pub fn RangePicker(
             </div>
         }
     };
-    let round_options = move |sel: RwSignal<i64>| {
+    let round_options = move |sel: Rw<i64>| {
         move || {
             let opt = move |r: i64| {
                 view! {
@@ -185,7 +185,7 @@ pub fn RangePicker(
             }
         }
     };
-    let number_options = move |round: RwSignal<i64>, sel: RwSignal<i64>| {
+    let number_options = move |round: Rw<i64>, sel: Rw<i64>| {
         move || {
             numbers_of(round.get())
                 .into_iter()

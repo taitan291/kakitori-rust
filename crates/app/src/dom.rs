@@ -139,11 +139,6 @@ pub fn to_json(v: &JsValue) -> Option<serde_json::Value> {
     serde_json::from_str(&s).ok()
 }
 
-/// JSON の値を JavaScript の値にする（JSON.parse を通す）
-pub fn from_json(v: &serde_json::Value) -> JsValue {
-    js_sys::JSON::parse(&v.to_string()).unwrap_or(JsValue::NULL)
-}
-
 pub fn console_warn(msg: &str) {
     web_sys::console::warn_1(&msg.into());
 }
