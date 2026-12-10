@@ -61,15 +61,7 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 - `main` に push すると本番（https://kanji.taitan.uk ）に、それ以外のブランチはプレビュー URL に自動でデプロイされます。
 - Rust への移行期間は、PR なしで `main` に入れています。移行が終わったら、`develop` 向けの PR で進め、まとめて `develop` → `main` に入れる形に戻します。
 - ビルドコマンドは `bash scripts/cloudflare-build.sh`（Cloudflare のビルド環境に rustup と Trunk を入れてから `scripts/build-release.sh`）、出力先は `dist`。
-- Pages の変数とシークレット（本番とプレビューの両方。前の版と同じ）:
-
-| 名前               | 用途                                                                    |
-| ------------------ | ----------------------------------------------------------------------- |
-| `AUTH_PASSWORD`    | ログインのパスワード                                                    |
-| `AUTH_SECRET`      | ログイン Cookie の署名用の秘密の値                                      |
-| `KANJI_DATA_TAKEN` | `kakitori-data` を読むための GitHub トークン（Contents の読み取りだけ） |
-
-設定の手順は [docs/cloudflare-setup.md](docs/cloudflare-setup.md) を参照してください。
+- Pages の変数とシークレットは `AUTH_PASSWORD`・`AUTH_SECRET`・`KANJI_DATA_TAKEN`（前の版と同じ。本番とプレビューの両方）。設定の手順、パスワードの変え方、全端末のログインを無効にする方法は [docs/cloudflare-setup.md](docs/cloudflare-setup.md) を参照してください。
 
 ## 問題を足す・直す
 
@@ -95,11 +87,6 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 | どれもない                          | 見本データ（`example/`、自作の漢字129問・英単語30語） |
 
 テストと CI は見本データで動きます。Cloudflare Pages の本番ビルド（`main`）で本物が取れないときは、ビルドを失敗させます。
-
-## パスワードを変える
-
-Cloudflare の Pages プロジェクト → 設定 → 変数とシークレット で `AUTH_PASSWORD` を変えて再デプロイします。
-全端末のログインを一度に無効にしたいときは `AUTH_SECRET` も変えます。詳しくは [docs/cloudflare-setup.md](docs/cloudflare-setup.md)。
 
 ## 使い方のメモ
 

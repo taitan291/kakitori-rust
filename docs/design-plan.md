@@ -66,11 +66,12 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 │   │   ├── src/
 │   │   │   ├── main.rs
 │   │   │   ├── dom.rs            ← window・localStorage・タイマー・ダウンロードなど
+│   │   │   ├── reactive.rs       ← Memo・Effect を作る関数（memo・effect。wasm を小さくするため）
 │   │   │   ├── storage/          ← IndexedDB（idb.rs）と記録の出し入れ（repos.rs）
 │   │   │   ├── handwriting/      ← 手書きの欄（canvas.rs）・入力（input.rs）・描画（renderer.rs）
-│   │   │   ├── state/            ← 状態（router・settings・kanji・vocab・quiz・launcher・export・pwa・speech）
+│   │   │   ├── state/            ← 状態（router・settings・data・kanji・vocab・quiz・launcher・export・pwa・speech）
 │   │   │   ├── components/       ← 共通の部品（ボタン・ダイアログ・出題の上下のバー・採点の枠・統計）
-│   │   │   └── screens/          ← 画面（common.rs・kanji/・vocab/・write.rs＝書いて答える画面の共通部分）
+│   │   │   └── screens/          ← 画面（common.rs・ui.rs・kanji/・vocab/・write.rs＝書いて答える画面の共通部分）
 │   │   ├── style/app.css         ← Tailwind の入口
 │   │   └── icons/                ← Material Symbols の SVG
 │   ├── build/                    ← kakitori-build: ビルドの道具（問題データ・フォント・sw.js・ログインの wasm）
@@ -82,6 +83,8 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 ├── public/                       ← そのまま配るもの（アイコン・manifest・_headers・robots.txt）。data/ はビルドで作る
 ├── example/                      ← 自作の見本データ（kakitori-data と同じ並び）
 ├── e2e/                          ← Playwright（package.json・playwright.config.ts・serve.mjs・tests/）
+├── scripts/build-release.sh      ← 本番用のビルド（trunk build --release に wasm を小さくする設定を足したもの）
+├── scripts/kakitori-build.sh     ← Trunk のフックから kakitori-build を動かす（build-std の設定を外す）
 ├── scripts/cloudflare-build.sh   ← Cloudflare Pages のビルド（rustup と Trunk を入れてからビルド）
 ├── docs/
 │   ├── spec.md                   ← 仕様書（仕様の正）
@@ -144,6 +147,7 @@ DOM、IndexedDB、localStorage を使いません。時刻や乱数は引数で�
 | `vocab/modes.rs`・`vocab/paper.rs`・`vocab/sheet.rs`・`vocab/records.rs` | モード、小テスト形式の10問と語群、紙面の配置、英単語の記録 |
 | `pdf.rs` | JPEG の画像を1ページずつ貼った PDF のバイト列 |
 | `format.rs`・`text.rs`・`time.rs`・`json.rs` | 表示の形（JavaScript の `Math.round` などと同じ丸め）、かな、日付、JSON |
+| `random.rs`・`platform.rs` | 乱数（`Rng`）、ブラウザと手元で実装の違う小さな関数（NFKC・日付） |
 | `sort.rs` | 並べ替え（安定）。`slice::sort_by` は型と比べ方ごとにコードができて wasm が大きくなるので、並べ替えはこれを使う |
 
 **`quiz.rs` の状態**:
@@ -258,7 +262,7 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 ### 5.4 tech-debt.md の書き方
 
 ```
-- [ ] 2026-12-01 GradingCard と AnswerScreen で例文の表示が重複（目安: 3か所目で直す）
+- [ ] 2026-12-01 漢字と英単語の解答画面で例文の表示が重複（目安: 3か所目で直す）
 - [x] 2026-12-05 問題IDの分解を questions.rs に集約
 ```
 
