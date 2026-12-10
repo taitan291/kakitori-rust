@@ -185,8 +185,14 @@ pub fn matches_word(w: Option<&Word>, query: &str) -> bool {
 
 /// 選んだ単語の中の集計（ホーム画面の「これまでに◯語に挑戦・正答率◯%」）
 pub fn words_summary(attempts: &[VocabAttempt], words: &[Word]) -> VocabOverall {
-    let ids: HashSet<String> = words.iter().map(Word::id).collect();
-    vocab_overall(attempts.iter().filter(|a| ids.contains(&a.question_id)))
+    // 記録の数だけ引くので速いハッシュにする（引くだけで、並びには使わない）
+    let ids: Vec<String> = words.iter().map(Word::id).collect();
+    let ids: rustc_hash::FxHashSet<&str> = ids.iter().map(String::as_str).collect();
+    vocab_overall(
+        attempts
+            .iter()
+            .filter(|a| ids.contains(a.question_id.as_str())),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq)]

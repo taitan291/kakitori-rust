@@ -1,17 +1,20 @@
 //! 漢字一覧。問題データの漢字を回ごとに並べる。カードを押すと例文と意味が開く。
 //! 「漢字を隠す」で、読みから漢字を思い出す確認にも使える（記録はしない）。
+//! カードの並びは速さのため HTML の文字列で一度に作り、そのあとは変わったカードだけ DOM を直す（下の `CardDom`）。
+//! 作る HTML は前の版（Leptos の view! で作っていたとき）と同じ形にしている。
 
-use crate::reactive::{Rw, memo};
+use crate::reactive::{Rw, effect, memo};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::kanji::list::{KanjiListFilter, filter_kanji_list, group_by_round};
 use kakitori_core::kanji::questions::list_rounds;
+use kakitori_core::kanji::split_furu;
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::test_index::{group_rounds_by_test, test_label};
 use kakitori_core::types::{Mode, Question};
 use leptos::prelude::*;
 
-use super::{FuruText, TestBadge};
+use super::TestBadge;
 use crate::components::{PRESSED, ScreenHeader, btn};
 use crate::state::kanji::{history, questions};
 use crate::state::launcher::launcher;
@@ -69,8 +72,6 @@ pub fn ListScreen() -> impl IntoView {
         show_all.update(|v| *v = !*v);
         opened.update(HashSet::clear);
     };
-    // show_all のときは押したカードを閉じる、そうでなければ開く
-    let is_open = move |id: &str| show_all.get() != opened.with(|o| o.contains(id));
     let start_shown = move || {
         let ids: Vec<String> = shown.with_untracked(|s| s.iter().map(|x| x.id.clone()).collect());
         if ids.is_empty() {
@@ -79,93 +80,91 @@ pub fn ListScreen() -> impl IntoView {
         launcher().launch(shuffle(&ids, &mut MathRandom), Mode::Normal, None);
     };
 
-    let card = move |x: Question| {
-        let id = x.id.clone();
-        let id2 = id.clone();
-        let id3 = id.clone();
-        let open = memo(move || is_open(&id));
-        let in_review = memo(move || h.review.with(|r| r.contains(&id2)));
-        let detail_id = format!("detail-{}", x.id);
-        let (kanji, yomi, furu, imi) = (
-            x.kanji.clone(),
-            x.yomi.clone(),
-            x.furu.clone(),
-            x.imi.clone(),
-        );
-        view! {
-            <li
-                class=move || {
-                    format!(
-                        "{} rounded-2xl border bg-white {}",
-                        if open.get() { "col-span-full" } else { "" },
-                        if in_review.get() { "border-amber-300" } else { "border-stone-200" },
-                    )
-                }
-                data-testid="kanji-card"
-            >
-                <button
-                    class="flex w-full items-start gap-3 p-3 text-left"
-                    aria-expanded=move || open.get().to_string()
-                    aria-controls=detail_id.clone()
-                    on:click=move |_| toggle(&id3)
-                >
-                    <span class="flex min-w-0 flex-1 flex-col gap-1">
-                        <span class="flex items-center gap-2 text-xs text-stone-500">
-                            {x.id.clone()}
-                            {move || in_review.get().then(|| view! { <span class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">"復習"</span> })}
-                        </span>
-                        {
-                            let kanji = kanji.clone();
-                            move || {
-                                if hide_kanji.get() && !open.get() {
-                                    view! {
-                                        <span
-                                            class="font-serif text-3xl leading-tight font-bold text-stone-300"
-                                            data-testid="kanji-hidden"
-                                            aria-label="漢字（隠しています）"
-                                        >
-                                            "？"
-                                        </span>
-                                    }
-                                        .into_any()
-                                } else {
-                                    view! {
-                                        <span class="font-serif text-3xl leading-tight font-bold break-all" data-testid="kanji">
-                                            {kanji.clone()}
-                                        </span>
-                                    }
-                                        .into_any()
-                                }
-                            }
-                        }
-                        <span class="text-sm text-stone-600">{yomi.clone()}</span>
-                    </span>
-                    <span class="text-stone-400" aria-hidden="true">
-                        {move || if open.get() { "▲" } else { "▼" }}
-                    </span>
-                </button>
-                {move || {
-                    open.get()
-                        .then(|| {
-                            view! {
-                                <div
-                                    id=detail_id.clone()
-                                    class="space-y-2 border-t border-stone-100 px-3 pt-2 pb-3"
-                                    data-testid="kanji-detail"
-                                >
-                                    <div>
-                                        <p class="text-xs text-stone-500">"例文"</p>
-                                        <FuruText furu=furu.clone() yomi=yomi.clone() class="text-lg" />
-                                    </div>
-                                    <div>
-                                        <p class="text-xs text-stone-500">"意味"</p>
-                                        <p data-testid="imi">{imi.clone()}</p>
-                                    </div>
-                                </div>
-                            }
-                        })
-                }}
-            </li>
+    // カードの並び（回の見出しとカード）は、1つの HTML にまとめて一度に作る（部品を1つずつ作ると、600問で遅い端末だと
+    // 約0.2秒かかるため）。作ったあとは、開く・閉じる・隠す・復習の表示を、変わったカードだけ直す
+    let list_ref = NodeRef::<leptos::html::Div>::new();
+    let cards = StoredValue::new_local(Vec::<CardDom>::new());
+    let state_of = move |id: &str| CardState {
+        // show_all のときは押したカードを閉じる、そうでなければ開く
+        open: show_all.get_untracked() != opened.with_untracked(|o| o.contains(id)),
+        hide: hide_kanji.get_untracked(),
+        review: h.review.with_untracked(|r| r.contains(id)),
+    };
+    effect(move || {
+        let Some(el) = list_ref.get() else { return };
+        let gs = groups.get();
+        let heads = test_of_round.get();
+        let empty = q.list.with_untracked(Vec::is_empty);
+        let mut html = String::new();
+        let mut made = Vec::new();
+        if gs.is_empty() {
+            html += if empty {
+                r#"<p class="text-stone-500">問題データがありません</p>"#
+            } else {
+                r#"<p class="text-stone-500">条件に合う漢字がありません</p>"#
+            };
+        }
+        let mut prev: Option<&String> = None;
+        for g in &gs {
+            let head = heads.get(&(g.round as i64));
+            if head.is_some() && head != prev {
+                html += r#"<h2 class="border-b-2 border-stone-300 pb-1 text-xl font-bold" data-testid="list-test-head">"#;
+                html += &esc(head.map(String::as_str).unwrap_or(""));
+                html += "</h2>";
+            }
+            prev = head;
+            html += &format!(
+                r#"<section aria-labelledby="round-{r}"><h2 class="mb-3 flex items-baseline gap-2 text-lg font-bold" id="round-{r}">第{r}回<span class="text-sm font-normal text-stone-500">{n} 問</span></h2><ul class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">"#,
+                r = g.round,
+                n = g.questions.len()
+            );
+            for x in &g.questions {
+                let st = state_of(&x.id);
+                card_html(&mut html, x, st);
+                made.push((x.clone(), st));
+            }
+            html += "</ul></section>";
+        }
+        el.set_inner_html(&html);
+        let lis = el.get_elements_by_tag_name("li");
+        let list = made
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, (q, state))| lis.item(i as u32).map(|li| CardDom { q, li, state }))
+            .collect();
+        cards.set_value(list);
+    });
+    // 開く・閉じる・隠す・復習の表示が変わったら、変わったカードだけ直す
+    effect(move || {
+        let all = show_all.get();
+        let hide = hide_kanji.get();
+        opened.with(|o| {
+            h.review.with(|r| {
+                cards.update_value(|cs| {
+                    for c in cs.iter_mut() {
+                        let st = CardState {
+                            open: all != o.contains(&c.q.id),
+                            hide,
+                            review: r.contains(&c.q.id),
+                        };
+                        c.update(st);
+                    }
+                });
+            })
+        });
+    });
+    // カードを押したとき（ボタンの aria-controls が "detail-<問題ID>"）
+    let on_click = move |e: leptos::ev::MouseEvent| {
+        use wasm_bindgen::JsCast;
+        let button = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|t| t.closest("button[aria-controls]").ok().flatten());
+        if let Some(id) = button
+            .and_then(|b| b.get_attribute("aria-controls"))
+            .and_then(|a| a.strip_prefix("detail-").map(str::to_string))
+        {
+            toggle(&id);
         }
     };
 
@@ -263,51 +262,150 @@ pub fn ListScreen() -> impl IntoView {
                     </button>
                 </div>
             </div>
-            <div class="space-y-8 p-4">
-                {move || {
-                    let gs = groups.get();
-                    if gs.is_empty() {
-                        return view! {
-                            <p class="text-stone-500">
-                                {if q.list.with(Vec::is_empty) { "問題データがありません" } else { "条件に合う漢字がありません" }}
-                            </p>
-                        }
-                            .into_any();
-                    }
-                    let heads = test_of_round.get();
-                    let mut prev: Option<String> = None;
-                    gs.into_iter()
-                        .map(|g| {
-                            let head = heads.get(&(g.round as i64)).cloned();
-                            let show_head = head.is_some() && head != prev;
-                            prev = head.clone();
-                            let rid = format!("round-{}", g.round);
-                            let rid2 = rid.clone();
-                            let n = g.questions.len();
-                            view! {
-                                {show_head
-                                    .then(|| {
-                                        view! {
-                                            <h2 class="border-b-2 border-stone-300 pb-1 text-xl font-bold" data-testid="list-test-head">
-                                                {head.clone()}
-                                            </h2>
-                                        }
-                                    })}
-                                <section aria-labelledby=rid2>
-                                    <h2 id=rid class="mb-3 flex items-baseline gap-2 text-lg font-bold">
-                                        {format!("第{}回", g.round)}
-                                        <span class="text-sm font-normal text-stone-500">{format!("{n} 問")}</span>
-                                    </h2>
-                                    <ul class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                                        {g.questions.into_iter().map(card).collect_view()}
-                                    </ul>
-                                </section>
-                            }
-                        })
-                        .collect_view()
-                        .into_any()
-                }}
-            </div>
+            <div class="space-y-8 p-4" node_ref=list_ref on:click=on_click></div>
         </div>
     }
+}
+
+/// カードの表示の状態
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CardState {
+    /// 例文と意味を開いている
+    open: bool,
+    /// 「漢字を隠す」
+    hide: bool,
+    /// 復習リストにある
+    review: bool,
+}
+
+impl CardState {
+    fn li_class(self) -> String {
+        format!(
+            "{} rounded-2xl border bg-white {}",
+            if self.open { "col-span-full" } else { "" },
+            if self.review {
+                "border-amber-300"
+            } else {
+                "border-stone-200"
+            },
+        )
+    }
+
+    /// 漢字の代わりに「？」を出す
+    fn hidden(self) -> bool {
+        self.hide && !self.open
+    }
+}
+
+/// 作ったカード（li）と、今の表示の状態
+struct CardDom {
+    q: Question,
+    li: web_sys::Element,
+    state: CardState,
+}
+
+const REVIEW_BADGE: &str =
+    r#"<span class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">復習</span>"#;
+
+impl CardDom {
+    /// 状態が変わったところだけ DOM を直す（押したボタンはそのまま残るので、フォーカスも残る）
+    fn update(&mut self, st: CardState) {
+        let old = self.state;
+        if st == old {
+            return;
+        }
+        self.state = st;
+        let li = &self.li;
+        let button = li.first_element_child();
+        let col = button.as_ref().and_then(|b| b.first_element_child());
+        if st.li_class() != old.li_class() {
+            li.set_class_name(&st.li_class());
+        }
+        if st.review != old.review
+            && let Some(idspan) = col.as_ref().and_then(|c| c.first_element_child())
+        {
+            if st.review {
+                let _ = idspan.insert_adjacent_html("beforeend", REVIEW_BADGE);
+            } else if let Some(b) = idspan.last_element_child() {
+                b.remove();
+            }
+        }
+        if st.hidden() != old.hidden()
+            && let Some(k) = col
+                .as_ref()
+                .and_then(|c| c.first_element_child())
+                .and_then(|idspan| idspan.next_element_sibling())
+        {
+            let mut s = String::new();
+            kanji_html(&mut s, &self.q.kanji, st);
+            k.set_outer_html(&s);
+        }
+        if st.open != old.open {
+            if let Some(b) = &button {
+                let _ = b.set_attribute("aria-expanded", if st.open { "true" } else { "false" });
+                if let Some(arrow) = b.last_element_child() {
+                    arrow.set_text_content(Some(if st.open { "▲" } else { "▼" }));
+                }
+            }
+            if st.open {
+                let mut s = String::new();
+                detail_html(&mut s, &self.q);
+                let _ = li.insert_adjacent_html("beforeend", &s);
+            } else if let Some(d) = button.as_ref().and_then(|b| b.next_element_sibling()) {
+                d.remove();
+            }
+        }
+    }
+}
+
+/// HTML に入れる文字を逃がす
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn kanji_html(s: &mut String, kanji: &str, st: CardState) {
+    if st.hidden() {
+        *s += r#"<span class="font-serif text-3xl leading-tight font-bold text-stone-300" data-testid="kanji-hidden" aria-label="漢字（隠しています）">？</span>"#;
+    } else {
+        *s += r#"<span class="font-serif text-3xl leading-tight font-bold break-all" data-testid="kanji">"#;
+        *s += &esc(kanji);
+        *s += "</span>";
+    }
+}
+
+/// 例文と意味（開いたとき）。例文は FuruText と同じ形
+fn detail_html(s: &mut String, x: &Question) {
+    let p = split_furu(&x.furu, &x.yomi);
+    *s += &format!(
+        r#"<div class="space-y-2 border-t border-stone-100 px-3 pt-2 pb-3" id="detail-{}" data-testid="kanji-detail"><div><p class="text-xs text-stone-500">例文</p><p class="leading-relaxed break-words  text-lg" data-testid="furu">{}<strong class="font-black text-stone-950 underline decoration-amber-400 decoration-4 underline-offset-4">{}</strong>{}</p></div><div><p class="text-xs text-stone-500">意味</p><p data-testid="imi">{}</p></div></div>"#,
+        esc(&x.id),
+        esc(&p.before),
+        esc(&p.bold),
+        esc(&p.after),
+        esc(&x.imi)
+    );
+}
+
+/// カード1枚（前の版と同じ形）
+fn card_html(s: &mut String, x: &Question, st: CardState) {
+    let id = esc(&x.id);
+    *s += &format!(
+        r#"<li class="{}" data-testid="kanji-card"><button class="flex w-full items-start gap-3 p-3 text-left" aria-expanded="{}" aria-controls="detail-{id}"><span class="flex min-w-0 flex-1 flex-col gap-1"><span class="flex items-center gap-2 text-xs text-stone-500">{id}{}</span>"#,
+        st.li_class(),
+        st.open,
+        if st.review { REVIEW_BADGE } else { "" },
+    );
+    kanji_html(s, &x.kanji, st);
+    *s += &format!(
+        r#"<span class="text-sm text-stone-600">{}</span></span><span class="text-stone-400" aria-hidden="true">{}</span></button>"#,
+        esc(&x.yomi),
+        if st.open { "▲" } else { "▼" }
+    );
+    if st.open {
+        detail_html(s, x);
+    }
+    *s += "</li>";
 }
