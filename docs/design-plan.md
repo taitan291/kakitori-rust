@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 言語 | Rust（edition 2024、`rust-toolchain.toml` の stable） | データ形式（解答記録、バックアップJSON）の取り違えを型で防ぐ |
 | 画面 | Leptos 0.8（CSR。WebAssembly にしてブラウザで動かす） | 前の版は Svelte 5。signal で状態を持つ（`reactive.rs` の `Rw`・`Mm`。Leptos の `RwSignal`・`Memo` に値の型を消して入れたもので、使い方は同じ） |
-| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。wasm32 では Leptos の `erase_components` を使う（`.cargo/config.toml`。部品の型を消して、型ごとに同じコードが増えないようにする）。状態は `RwSignal`・`Memo`・`Effect` を直接使わず `reactive.rs` の `Rw`・`memo`（`Mm`）・`effect` で作る（値と関数を箱に入れて、Leptos の中身のコードが値の型ごとに増えないようにする）。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない）。そのとき Cargo のプロファイルは `wasm-release`（`release` と同じで、作り直す標準ライブラリだけ `opt-level = 3`。大きさ優先のままだと記録が多いときの統計が遅い端末で約1割遅くなる） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
+| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。wasm32 では Leptos の `erase_components` を使う（`.cargo/config.toml`。部品の型を消して、型ごとに同じコードが増えないようにする）。状態は `RwSignal`・`Memo`・`Effect` を直接使わず `reactive.rs` の `Rw`・`memo`（`Mm`）・`effect` で作る（値と関数を箱に入れて、Leptos の中身のコードが値の型ごとに増えないようにする）。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない）。そのとき Cargo のプロファイルは `wasm-release`（`release` と同じで、作り直す標準ライブラリだけ `opt-level = 3`。大きさ優先のままだと記録が多いときの統計が遅い端末で約1割遅くなる）。さらに画面の wasm を2つに分ける（下の「起動」） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
 | 画面の切り替え | 自前の小さなハッシュルーター（`#/kanji`、`#/en/list` など。`state/router.rs`） | 前の版と同じ。同じ画面への移動では画面を作り直さない |
 | IndexedDB | 自前の小さな包み（`storage/idb.rs`、web-sys） | 前の版は `idb` ライブラリ。名前・版・ストアは同じ |
 | 手書きの線 | perfect-freehand（MIT）の getStroke を Rust に移したもの（`core/src/freehand.rs`） | 計算の順番も元の v1.2.2 と同じで、同じ線になる |
@@ -74,7 +74,7 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 │   │   │   └── screens/          ← 画面（common.rs・ui.rs・kanji/・vocab/・write.rs＝書いて答える画面の共通部分）
 │   │   ├── style/app.css         ← Tailwind の入口
 │   │   └── icons/                ← Material Symbols の SVG
-│   ├── build/                    ← kakitori-build: ビルドの道具（問題データ・フォント・sw.js・ログインの wasm）
+│   ├── build/                    ← kakitori-build: ビルドの道具（問題データ・フォント・sw.js・ログインの wasm・画面の wasm を分ける）
 │   └── auth/                     ← kakitori-auth: ログインの判断（WebAssembly にして functions/ から呼ぶ）
 │
 ├── functions/                    ← Cloudflare Pages Functions
@@ -182,6 +182,11 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 - `/data/questions.json`・`/data/tests.json`（英単語の画面で開いたときは `/data/vocab.json` も）の取得（`window.__kakitoriData`、`state/data.rs` が使う）
 - 記録のデータベースを開き（版 1 の形を作るのもここ）、`attempts`・`sessions` を読む（`window.__kakitoriDb`、`storage/repos.rs` が使う）
 
+**画面の wasm を分ける**: 本番のビルドでは、最初に読む wasm にトップ・漢字のホーム・英単語のホームだけを入れ、ほかの画面（出題・採点・結果・一覧・統計・設定など）は別の wasm（`kakitori-rest-<指紋>.wasm`）にする。最初に読む量が約半分になり、遅い回線の初回の起動が速くなる。
+- 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split`（Leptos が使う `wasm_split_helpers`）で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。ホーム以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう）
+- 最初の画面を出したら、ページを読み終えたあと（load イベント）で残りを読んでおく。まだ届いていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。読めなかったときは「画面を開けませんでした」と再読み込みのボタン
+- ビルドは `scripts/build-release.sh` が `--cfg kakitori_split`・`-Clink-args=--emit-relocs`・`KAKITORI_SPLIT=1` を付け、Trunk の post_build で `crates/build/src/split.rs` が分ける（`wasm_split_cli_support` で分け、Trunk と同じ版の wasm-bindgen・wasm-opt にかけ、Trunk の js・wasm と入れかえて index.html の参照と integrity を書きかえる）
+
 **IndexedDB のストア**（漢字・英単語とも同じ3つ。前の版と同じ）
 
 | ストア | キー | 中身 |
@@ -228,7 +233,8 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 
 #### PWA と Service Worker
 
-- `crates/build/src/sw.rs` がビルドのたびに sw.js を作る。アプリ本体（HTML、JS、wasm、CSS、アイコン、manifest）を版つきのキャッシュに事前に入れ、古い版のキャッシュ（前の版の Workbox のものも）を消す。
+- `crates/build/src/sw.rs` がビルドのたびに sw.js を作る。アプリ本体（HTML、JS、wasm、CSS、アイコン、manifest）を版つきのキャッシュに事前に入れ、古い版のキャッシュ（前の版の Workbox のものも）を消す。事前に入れるときは `cache: "no-cache"` で取る（ページがもう取ったファイルは、変わっていないかを確かめるだけで中身を取り直さない）。
+- 登録は前の版と同じく、ページを読み終えてから（load イベント。最初の読み込みと取り合わないように）。
 - 問題データ（`questions.json`・`vocab.json`・`tests.json`）は「まずネット（4秒）、だめならキャッシュ」。フォントは使った分だけキャッシュする。
 - **`/login`・`/logout`・`/data/` はページとして扱わない。** ログイン画面への転送の応答をキャッシュしてしまうと、オフラインで開けなくなるためです。
 - 新しい版が出たら、出題中は更新せず、ホーム画面に「更新があります」と出して押したら切り替える（`SKIP_WAITING`）。

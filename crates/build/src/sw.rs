@@ -1,6 +1,6 @@
 //! オフライン用の Service Worker（sw.js）を作る（設計計画書 4.2「PWA と Service Worker」）。
 //! 前の版（vite-plugin-pwa / Workbox）と同じ動きを、手書きの sw.js でする:
-//!   - 画面のファイル（js・wasm・css・html・png・svg・webmanifest）は最初に全部キャッシュする
+//!   - 画面のファイル（js・wasm・css・html・png・svg・webmanifest）は最初に全部キャッシュする（ページが取ったものは確かめるだけ）
 //!   - 新しい版は待たせておき、画面から {type: "SKIP_WAITING"} を受けたら入れ替える（前の版の画面からも同じ合図で入れ替わる）
 //!   - ページを開くときは、キャッシュした /index.html を返す（/login・/logout・/data/ は除く）
 //!   - 問題データ（/data/questions.json・vocab.json・tests.json）は「まずネット（4秒）、だめならキャッシュ」
@@ -99,10 +99,11 @@ const DATA = ["/data/questions.json", "/data/vocab.json", "/data/tests.json"];
 const DENY = [/^\/login/, /^\/logout/, /^\/data\//];
 const FONT_MAX = 200;
 
+// ページがもう取ったファイルは、変わっていないか確かめるだけにする（no-cache。同じなら中身を取り直さない）
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(PRECACHE).then((c) =>
-      c.addAll(FILES.map((u) => new Request(u, { cache: "reload", credentials: "same-origin" }))),
+      c.addAll(FILES.map((u) => new Request(u, { cache: "no-cache", credentials: "same-origin" }))),
     ),
   );
 });

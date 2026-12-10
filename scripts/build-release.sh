@@ -12,7 +12,11 @@ cd "$(dirname "$0")/.."
 export RUSTC_BOOTSTRAP=1
 export CARGO_UNSTABLE_BUILD_STD=std,panic_abort
 # .cargo/config.toml の erase_components もここに書く（環境変数のほうが優先されるため）
-export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--cfg erase_components -Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none"
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--cfg erase_components --cfg kakitori_split -Clink-args=--emit-relocs -Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none"
+
+# 画面の wasm を2つに分ける（トップ・ホームだけを先に読む）。アプリには --cfg kakitori_split を付け
+# （上の RUSTFLAGS。分けるのに要る --emit-relocs も）、Trunk の post_build で分ける（crates/build/src/split.rs）
+export KAKITORI_SPLIT=1
 
 # Cargo.toml の wasm-release（release ＋ 標準ライブラリだけ速さ優先）で作る
 exec trunk build --release --cargo-profile wasm-release "$@"

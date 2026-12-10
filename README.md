@@ -102,7 +102,7 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | `crates/core`        | 画面にもブラウザにも依存しない計算（復習、統計、統合、出題、紙面、PDF など）                   |
 | `crates/app`         | 画面（Leptos）。`screens/`・`components/` → `state/` → `storage/`・`handwriting/` の順に依存   |
-| `crates/build`       | ビルドの道具（問題データの取得と検査、フォントを使う文字だけに減らす、sw.js、ログインの wasm） |
+| `crates/build`       | ビルドの道具（問題データの取得と検査、フォントを使う文字だけに減らす、sw.js、ログインの wasm、画面の wasm を分ける） |
 | `crates/auth`        | ログインの判断（WebAssembly にして `functions/` から呼ぶ）                                     |
 | `functions/`         | Cloudflare Pages Functions（要求を読んで答えるだけ）                                           |
 | `e2e/`               | 画面のテスト（Playwright）                                                                     |

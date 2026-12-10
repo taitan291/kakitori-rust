@@ -36,3 +36,7 @@ features = [
   "HtmlLabelElement", "HtmlOptionElement", "InputEvent", "FocusEvent", "HtmlFormElement", "IdbIndex",
     "HtmlDetailsElement",
 ]
+
+[lints.rust]
+# erase_components は .cargo/config.toml、kakitori_split は scripts/build-release.sh（画面の wasm を分ける）が付ける
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(erase_components)", "cfg(kakitori_split)"] }

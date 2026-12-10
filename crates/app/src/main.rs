@@ -22,6 +22,7 @@ fn main() {
     state::router::listen();
     state::quiz::listen_visibility();
     state::speech::init();
-    state::pwa::pwa().register();
+    // オフライン用の登録は、前の版と同じくページを読み終えてから（最初の読み込みと取り合わないように）
+    dom::after_load(|| state::pwa::pwa().register());
     leptos::mount::mount_to_body(screens::App);
 }

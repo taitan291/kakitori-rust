@@ -31,8 +31,13 @@ pub fn screen(r: Route) -> AnyView {
         Route::Result => view! { <result::ResultScreen /> }.into_any(),
         Route::Settings => view! { <SettingsScreen /> }.into_any(),
         Route::Trial => view! { <TrialScreen /> }.into_any(),
-        _ => view! { <home::HomeScreen /> }.into_any(),
+        _ => home(),
     }
+}
+
+/// 漢字のホーム（最初に読む wasm に入れる。screens/split.rs）
+pub fn home() -> AnyView {
+    view! { <home::HomeScreen /> }.into_any()
 }
 
 /// 例文。yomi の部分を太字にする（仕様書 9.1）。vertical なら縦書き

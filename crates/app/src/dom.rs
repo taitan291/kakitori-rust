@@ -73,6 +73,28 @@ pub fn clear_timeout(id: i32) {
     window().clear_timeout_with_handle(id);
 }
 
+/// ページの読み込み（load イベント）が終わったあとで一度だけ呼ぶ。もう終わっていれば、次の機会に呼ぶ
+pub fn after_load(f: impl FnOnce() + 'static) {
+    let w = window();
+    let complete = w
+        .document()
+        .and_then(|d| Reflect::get(&d, &"readyState".into()).ok())
+        .and_then(|s| s.as_string())
+        .is_some_and(|s| s == "complete");
+    if complete {
+        set_timeout(0, f);
+        return;
+    }
+    let cb = Closure::once_into_js(f);
+    let opts = web_sys::AddEventListenerOptions::new();
+    opts.set_once(true);
+    let _ = w.add_event_listener_with_callback_and_add_event_listener_options(
+        "load",
+        cb.unchecked_ref(),
+        &opts,
+    );
+}
+
 /// 一定の間隔で呼ぶ
 pub fn set_interval(ms: i32, f: impl FnMut() + 'static) -> i32 {
     let cb = Closure::<dyn FnMut()>::new(f);

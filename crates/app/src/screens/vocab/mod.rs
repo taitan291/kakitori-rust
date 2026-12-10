@@ -27,6 +27,11 @@ pub fn screen(r: Route) -> AnyView {
         Route::EnResult => view! { <result::ResultScreen /> }.into_any(),
         Route::EnList => view! { <list::ListScreen /> }.into_any(),
         Route::EnStats => view! { <stats::StatsScreen /> }.into_any(),
-        _ => view! { <home::HomeScreen /> }.into_any(),
+        _ => home(),
     }
+}
+
+/// 英単語のホーム（最初に読む wasm に入れる。screens/split.rs）
+pub fn home() -> AnyView {
+    view! { <home::HomeScreen /> }.into_any()
 }

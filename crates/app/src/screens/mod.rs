@@ -2,6 +2,7 @@
 
 pub mod common;
 pub mod kanji;
+pub mod split;
 pub mod ui;
 pub mod vocab;
 pub mod write;
@@ -112,6 +113,16 @@ pub fn App() -> impl IntoView {
         }
     });
 
+    // 最初の画面を出したら、ページを読み終えたあとで、ほかの画面の wasm を読んでおく（screens/split.rs）
+    let prefetched = StoredValue::new(false);
+    effect(move || {
+        let shown = kanji_ready.get() && (!current().is_vocab() || vocab_ready.get());
+        if shown && !prefetched.get_value() {
+            prefetched.set_value(true);
+            crate::dom::after_load(split::prefetch);
+        }
+    });
+
     // 「途中の回があります」の確認は、出した画面の上だけで聞く。別の画面へ移ったら閉じる
     effect(move || {
         current();
@@ -128,14 +139,14 @@ pub fn App() -> impl IntoView {
             } else if r.is_vocab() {
                 view! {
                     <LoadGate error=vocab_err error_title="英単語のデータを読み込めませんでした" ready=vocab_ready>
-                        {move || vocab::screen(r)}
+                        {move || split::screen(r)}
                     </LoadGate>
                 }
                     .into_any()
             } else {
                 view! {
                     <LoadGate error=kanji_error error_title="漢字のデータを読み込めませんでした" ready=kanji_ready>
-                        {move || kanji::screen(r)}
+                        {move || split::screen(r)}
                     </LoadGate>
                 }
                     .into_any()
