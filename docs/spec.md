@@ -548,7 +548,7 @@ kakitori-data/
 - Pages が最初に用意する `*.pages.dev` のURLにも同じログインがかかるが、普段は `kanji.taitan.uk` を使う。
 - Cloudflare Pages と `taitan291/kakitori-rust` を連携し、`main` ブランチへの push で本番に自動デプロイする。ほかのブランチはプレビューのURLに出る。作業は `develop` 向けの PR で進め、まとめて `develop` → `main` に入れる（Rust への移行期間だけは、PR なしで `main` に入れてよい。2026-12-09 ユーザー指示）。
 - 問題データ（`kakitori-data`）の `main` に push すると、その GitHub Actions が Deploy Hook を呼んでサイトを作り直す。
-- Cloudflareのビルド環境にNixと Rust はないため、ビルドは `bash scripts/cloudflare-build.sh`（rustup と Trunk を入れてから `trunk build --release`）でNixなしで通るようにしておく（Nixは手元の開発環境用）。
+- Cloudflareのビルド環境にNixと Rust はないため、ビルドは `bash scripts/cloudflare-build.sh`（rustup と Trunk を入れてから `scripts/build-release.sh`）でNixなしで通るようにしておく（Nixは手元の開発環境用）。
 - 手順は [cloudflare-setup.md](cloudflare-setup.md)。
 
 ### 10.4 オフライン対応

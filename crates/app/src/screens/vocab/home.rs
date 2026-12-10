@@ -1,5 +1,6 @@
 //! 英単語のホーム（仕様書 13.3）: 範囲、出題する単語、問題数、小テスト・テスト（4択）・テスト（書く）・練習のモードを選ぶ
 
+use crate::reactive::{effect, memo};
 use kakitori_core::format::js_round;
 use kakitori_core::settings::VocabTarget;
 use kakitori_core::test_index::{
@@ -76,25 +77,24 @@ pub fn HomeScreen() -> impl IntoView {
     let to_text = RwSignal::new(initial.to.to_string());
     let notice = RwSignal::new(String::new());
 
-    let parsed =
-        Memo::new(move |_| parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
-    let range = Memo::new(move |_| parsed.get().unwrap_or(initial));
+    let parsed = memo(move || parse_range_input(&from_text.get(), &to_text.get(), w.max.get()));
+    let range = memo(move || parsed.get().unwrap_or(initial));
     // 範囲を定期テスト（小テストの組み合わせ）で決めるとき（仕様書 9.6）。テストをまたいで選べる
-    let picks = Memo::new(move |_| {
+    let picks = memo(move || {
         if w.tests.with(Vec::is_empty) {
             None
         } else {
             vs.with(|s| s.picks.clone())
         }
     });
-    let range_words = Memo::new(move |_| match picks.get() {
+    let range_words = memo(move || match picks.get() {
         Some(p) => w.in_picks(&p),
         None => {
             let r = range.get();
             w.in_range(r.from, r.to)
         }
     });
-    let ok = Memo::new(move |_| {
+    let ok = memo(move || {
         if picks.with(Option::is_some) {
             !range_words.with(Vec::is_empty)
         } else {
@@ -102,7 +102,7 @@ pub fn HomeScreen() -> impl IntoView {
         }
     });
     // 記録に残す範囲（テストのときは、選んだ単語の最初から最後まで）
-    let session_range = Memo::new(move |_| {
+    let session_range = memo(move || {
         if picks.with(Option::is_some) {
             range_words.with(|ws| {
                 Some(VocabRange {
@@ -114,7 +114,7 @@ pub fn HomeScreen() -> impl IntoView {
             parsed.get().ok()
         }
     });
-    let summary = Memo::new(move |_| {
+    let summary = memo(move || {
         h.attempts
             .with(|a| range_words.with(|ws| words_summary(a, ws)))
     });
@@ -152,15 +152,14 @@ pub fn HomeScreen() -> impl IntoView {
         }
     };
 
-    let review_in_range = Memo::new(move |_| {
+    let review_in_range = memo(move || {
         h.review
             .with(|r| range_words.with(|ws| ws.iter().filter(|x| r.contains(&x.id())).count()))
     });
-    let with_sentence = Memo::new(move |_| {
-        range_words.with(|ws| ws.iter().filter(|x| blank_info(x).is_some()).count())
-    });
-    let target = Memo::new(move |_| vs.with(|s| s.target));
-    let target_count = Memo::new(move |_| {
+    let with_sentence =
+        memo(move || range_words.with(|ws| ws.iter().filter(|x| blank_info(x).is_some()).count()));
+    let target = memo(move || vs.with(|s| s.target));
+    let target_count = memo(move || {
         if target.get() == VocabTarget::Review {
             review_in_range.get()
         } else {
@@ -169,7 +168,7 @@ pub fn HomeScreen() -> impl IntoView {
     });
 
     // 正しい範囲になったら保存する（次に開いたときに復元）
-    Effect::new(move |_| {
+    effect(move || {
         let Ok(r) = parsed.get() else { return };
         let saved = vs.with_untracked(|s| s.range);
         if saved.as_ref().map(|s| (s.from, s.to)) != Some((r.from, r.to)) {
@@ -181,7 +180,7 @@ pub fn HomeScreen() -> impl IntoView {
     let range_open = RwSignal::new(false);
     let target_open = RwSignal::new(false);
     // 範囲が正しくないときは開いて、どこを直すか見せる
-    Effect::new(move |_| {
+    effect(move || {
         if !ok.get() {
             range_open.set(true);
         }
@@ -350,7 +349,7 @@ pub fn HomeScreen() -> impl IntoView {
                                                 .map(|t| {
                                                     let t = StoredValue::new(t);
                                                     let total = t.with_value(|t| t.quizzes.len());
-                                                    let on_count = Memo::new(move |_| {
+                                                    let on_count = memo(move || {
                                                         t.with_value(|t| t.quizzes.iter().filter(|q| is_quiz_on(t, &q.name)).count())
                                                     });
                                                     view! {

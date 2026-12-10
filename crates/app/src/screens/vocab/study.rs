@@ -1,5 +1,6 @@
 //! 4択・フラッシュカードのモード（岩英語と同じ動き。仕様書 13.3）。前の形のタイピング・穴埋めもここで動く
 
+use crate::reactive::{effect, memo};
 use kakitori_core::vocab::modes::{VocabMode, mode_info};
 use leptos::html;
 use leptos::prelude::*;
@@ -32,24 +33,24 @@ fn dialog_open() -> bool {
 #[component]
 pub fn StudyScreen() -> impl IntoView {
     let st = study();
-    let w = Memo::new(move |_| st.current());
-    let mode = Memo::new(move |_| st.mode());
-    let total = Memo::new(move |_| st.queue.with(Vec::len));
-    let done = Memo::new(move |_| st.index.get() + usize::from(st.answered.get()));
+    let w = memo(move || st.current());
+    let mode = memo(move || st.mode());
+    let total = memo(move || st.queue.with(Vec::len));
+    let done = memo(move || st.index.get() + usize::from(st.answered.get()));
     // 4択で「分からない」を押した
-    let gave_up = Memo::new(move |_| st.answered.get() && st.picked.get().is_none());
+    let gave_up = memo(move || st.answered.get() && st.picked.get().is_none());
     let input = NodeRef::<html::Input>::new();
     let feedback = NodeRef::<html::P>::new();
     let auto_next = StoredValue::new(None::<i32>);
 
     // 回がない（再読み込みしたなど）ときは英単語のホームへ
-    Effect::new(move |_| {
+    effect(move || {
         if st.session.with(Option::is_none) {
             leave(Route::EnStudy, Route::En);
         }
     });
     // タイピング・穴埋めは、問題が変わるたびに入力欄にカーソルを置く
-    Effect::new(move |_| {
+    effect(move || {
         st.index.track();
         if matches!(mode.get(), Some(VocabMode::Type | VocabMode::Fill)) && !st.answered.get() {
             request_animation_frame(move || {
@@ -59,7 +60,7 @@ pub fn StudyScreen() -> impl IntoView {
             });
         }
     });
-    Effect::new(move |_| {
+    effect(move || {
         if st.answered.get() {
             request_animation_frame(move || {
                 if let Some(f) = feedback.get_untracked() {

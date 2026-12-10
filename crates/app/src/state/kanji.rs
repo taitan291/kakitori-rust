@@ -1,5 +1,6 @@
 //! 漢字の問題データ・解答記録・練習の予定（前の版の state/kanji/*）
 
+use crate::reactive::memo;
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::backup::MergePlan;
@@ -49,7 +50,7 @@ global!(
         let all = RwSignal::new(Vec::<Question>::new());
         let tests = RwSignal::new(Vec::<KanjiTest>::new());
         let test_ids = RwSignal::new(parse_kanji_tests(read_local(KANJI_TEST_KEY).as_deref()));
-        let selected_tests = Memo::new(move |_| {
+        let selected_tests = memo(move || {
             let ids = test_ids.get()?;
             if ids.is_empty() {
                 return Some(Vec::new());
@@ -68,8 +69,8 @@ global!(
             })
         });
         let none_selected =
-            Memo::new(move |_| selected_tests.with(|s| s.as_ref().is_some_and(Vec::is_empty)));
-        let list = Memo::new(move |_| match selected_tests.get() {
+            memo(move || selected_tests.with(|s| s.as_ref().is_some_and(Vec::is_empty)));
+        let list = memo(move || match selected_tests.get() {
             None => all.get(),
             Some(ts) => {
                 let rounds: HashSet<i64> =
@@ -82,13 +83,13 @@ global!(
                 })
             }
         });
-        let scope = Memo::new(move |_| {
+        let scope = memo(move || {
             selected_tests
                 .with(|s| s.is_some())
                 .then(|| list.with(|l| l.iter().map(|q| q.id.clone()).collect()))
         });
         let by_id =
-            Memo::new(move |_| all.with(|a| a.iter().map(|q| (q.id.clone(), q.clone())).collect()));
+            memo(move || all.with(|a| a.iter().map(|q| (q.id.clone(), q.clone())).collect()));
         Questions {
             status: RwSignal::new(LoadStatus::Idle),
             all,
@@ -205,8 +206,8 @@ pub struct KanjiHistory {
 global!(
     pub fn history() -> KanjiHistory {
         let attempts = RwSignal::new(Vec::<Attempt>::new());
-        let review = Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK)));
-        let breakdown = Memo::new(move |_| review.with(|r| review_breakdown(r, GRADUATE_STREAK)));
+        let review = memo(move || attempts.with(|a| compute_review(a, GRADUATE_STREAK)));
+        let breakdown = memo(move || review.with(|r| review_breakdown(r, GRADUATE_STREAK)));
         KanjiHistory {
             loaded: RwSignal::new(false),
             attempts,

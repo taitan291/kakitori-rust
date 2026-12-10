@@ -1,5 +1,6 @@
 //! 手書きの欄・表示・紙面の層（前の版の HandwritingCanvas.svelte、InkView.svelte、SheetInk.svelte）
 
+use crate::reactive::effect;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -77,7 +78,7 @@ pub fn HandwritingCanvas(
 
     {
         let ctx = ctx.clone();
-        Effect::new(move |_| {
+        effect(move || {
             let (Some(div), Some(cv)) = (container.get(), canvas.get()) else {
                 return;
             };
@@ -111,7 +112,7 @@ pub fn HandwritingCanvas(
     on_cleanup(move || guards.set_value(None));
 
     // 大きさ・操作の列が変わったら全部描き直す
-    Effect::new(move |_| {
+    effect(move || {
         let s = size.get();
         let Some(cv) = canvas.get() else { return };
         if s <= 0.0 {
@@ -158,7 +159,7 @@ pub fn InkView(
     plain: bool,
 ) -> impl IntoView {
     let canvas = NodeRef::<html::Canvas>::new();
-    Effect::new(move |_| {
+    effect(move || {
         let s = size.get();
         let Some(cv) = canvas.get() else { return };
         if s <= 0.0 {
@@ -233,7 +234,7 @@ pub fn SheetInk(
 
     {
         let (ctx, setup) = (ctx.clone(), setup.clone());
-        Effect::new(move |_| {
+        effect(move || {
             let Some(cv) = canvas.get() else { return };
             if guards.with_value(|g| g.is_some()) {
                 return;
@@ -309,7 +310,7 @@ pub fn SheetInk(
     // 大きさ: 最初はすぐ、変わったら止まって 0.12 秒後に描き直す
     {
         let (ctx, setup) = (ctx.clone(), setup.clone());
-        Effect::new(move |_| {
+        effect(move || {
             let s = size.get();
             if s <= 0.0 || canvas.get().is_none() {
                 return;
@@ -326,7 +327,7 @@ pub fn SheetInk(
         });
     }
     // 線が増えた・消えた
-    Effect::new(move |_| {
+    effect(move || {
         ops.with(|o| {
             if let Some(c) = ctx.borrow().as_ref() {
                 render_ops(c, o);

@@ -3,6 +3,7 @@
 //! 2本指、「移動」の道具（または設定の「ペンだけで書く」のときの指）で動かす。
 //! PDF（問題だけ / 書き込みつき）をダウンロードできる。
 
+use crate::reactive::{effect, memo};
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
 use kakitori_core::vocab::sheet::{circled, sheet_answer_text};
 use leptos::html;
@@ -63,12 +64,12 @@ pub fn SheetScreen() -> impl IntoView {
     let pdf_error = RwSignal::new(String::new());
     let dont_know_open = RwSignal::new(false);
 
-    let sheet = Memo::new(move |_| quiz.sheet.get());
+    let sheet = memo(move || quiz.sheet.get());
     let ops = quiz.page_ink;
-    let total = Memo::new(move |_| quiz.len());
+    let total = memo(move || quiz.len());
     let size = Signal::derive(move || (fit_width.get() * zoom.get()).max(200.0));
     // 「分からない」を押した問題の正しい答え（紙面に赤で書く）。ほかの問題は空
-    let shown_answers = Memo::new(move |_| {
+    let shown_answers = memo(move || {
         let ids = quiz.quiz.with(|q| {
             q.as_ref()
                 .map(|q| q.question_ids.clone())
@@ -92,7 +93,7 @@ pub fn SheetScreen() -> impl IntoView {
 
     // 「幅に合わせる」の大きさ（紙面の外に少し余白）
     let watch = StoredValue::new_local(None);
-    Effect::new(move |_| {
+    effect(move || {
         let Some(el) = scroller.get() else { return };
         let e2 = el.clone();
         watch.set_value(watch_size(&el, move |_, _| {

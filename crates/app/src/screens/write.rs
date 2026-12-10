@@ -1,6 +1,7 @@
 //! 書いて答える画面（漢字・英単語の1問ずつの画面と、紙の小テスト）で共通の部分:
 //! 手書きの取り消し・やり直し、キー操作、「次／採点へ進む／答え合わせ」、未記入の確認、中断の確認
 
+use crate::reactive::memo;
 use std::collections::HashMap;
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
@@ -221,20 +222,20 @@ pub struct QuestionFlow {
 impl QuestionFlow {
     pub fn new(quiz: HwQuiz, grading: Route, home: Route) -> Self {
         let pad = InkPad::new();
-        let index = Memo::new(move |_| quiz.index());
+        let index = memo(move || quiz.index());
         QuestionFlow {
             quiz,
             pad,
             finish: Finish::new(quiz, grading, home),
             index,
-            total: Memo::new(move |_| quiz.len()),
-            ops: Memo::new(move |_| {
+            total: memo(move || quiz.len()),
+            ops: memo(move || {
                 quiz.inks
                     .with(|v| v.get(index.get()).cloned().unwrap_or_default())
             }),
-            redo: Memo::new(move |_| pad.redo_of(index.get())),
-            each: Memo::new(move |_| quiz.each()),
-            show_answer: Memo::new(move |_| {
+            redo: memo(move || pad.redo_of(index.get())),
+            each: memo(move || quiz.each()),
+            show_answer: memo(move || {
                 quiz.revealed_at(index.get()) || quiz.gave_up_at(index.get())
             }),
         }

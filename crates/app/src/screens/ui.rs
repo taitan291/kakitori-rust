@@ -1,5 +1,6 @@
 //! 画面で使う小さな道具
 
+use crate::reactive::effect;
 use kakitori_core::platform::local_parts;
 use leptos::html;
 use leptos::prelude::*;
@@ -42,7 +43,7 @@ pub fn use_box(node: NodeRef<html::Div>) -> (Signal<f64>, Signal<f64>) {
     let w = RwSignal::new(0.0);
     let h = RwSignal::new(0.0);
     let keep = StoredValue::new_local(None);
-    Effect::new(move |_| {
+    effect(move || {
         let Some(el) = node.get() else { return };
         if keep.with_value(Option::is_some) {
             return;
@@ -58,7 +59,7 @@ pub fn use_box(node: NodeRef<html::Div>) -> (Signal<f64>, Signal<f64>) {
 
 /// 回の状態と合わない画面に来たら、合う画面へ移す
 pub fn guard_route(quiz: HwQuiz, here: Route) {
-    Effect::new(move |_| {
+    effect(move || {
         let r = quiz.route();
         if r != here {
             leave(here, r);

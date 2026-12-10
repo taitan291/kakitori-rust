@@ -1,5 +1,6 @@
 //! 英単語の画面で共通の表示（訳・例文・問題文・正しい答え・自分の答え）
 
+use crate::reactive::memo;
 use kakitori_core::draft::InputMethod;
 use kakitori_core::vocab::meaning::{context_hits, context_label};
 use kakitori_core::vocab::modes::{TestKind, mode_info};
@@ -24,12 +25,12 @@ pub struct CurrentWord {
 impl CurrentWord {
     pub fn new(quiz: HwQuiz, index: Memo<usize>) -> Self {
         CurrentWord {
-            word: Memo::new(move |_| {
+            word: memo(move || {
                 quiz.question_id(index.get())
                     .and_then(|id| words().get(&id))
             }),
-            kind: Memo::new(move |_| quiz.kind_at_tracked(index.get())),
-            choices: Memo::new(move |_| {
+            kind: memo(move || quiz.kind_at_tracked(index.get())),
+            choices: memo(move || {
                 quiz.choices.with(|c| {
                     c.get(index.get())
                         .map(|ns| ns.iter().filter_map(|n| words().get_n(*n)).collect())
@@ -306,9 +307,9 @@ pub fn CorrectAnswer(
 #[component]
 pub fn OwnAnswer(index: usize, #[prop(into)] width: Signal<f64>) -> impl IntoView {
     let quiz = vocab_quiz();
-    let kind = Memo::new(move |_| quiz.kind_at_tracked(index));
-    let graded = Memo::new(move |_| quiz.grade_at(index));
-    let method = Memo::new(move |_| {
+    let kind = memo(move || quiz.kind_at_tracked(index));
+    let graded = memo(move || quiz.grade_at(index));
+    let method = memo(move || {
         quiz.methods
             .with(|m| m.get(index).copied().unwrap_or(InputMethod::Ink))
     });

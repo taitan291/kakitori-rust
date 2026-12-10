@@ -1,5 +1,6 @@
 //! 英単語のデータ・解答記録・結果・手書き以外のモードの回（前の版の state/vocab/*）
 
+use crate::reactive::memo;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -61,11 +62,11 @@ global!(
         VocabWords {
             status: RwSignal::new(LoadStatus::Idle),
             list,
-            by_n: Memo::new(move |_| {
+            by_n: memo(move || {
                 list.with(|l| l.iter().enumerate().map(|(i, w)| (w.n, i)).collect())
             }),
-            spellings: Memo::new(move |_| list.with(|l| spellings_by_meaning(l))),
-            max: Memo::new(move |_| list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
+            spellings: memo(move || list.with(|l| spellings_by_meaning(l))),
+            max: memo(move || list.with(|l| l.iter().map(|w| w.n).max().unwrap_or(0).max(0))),
             tests: RwSignal::new(Vec::new()),
         }
     }
@@ -193,7 +194,7 @@ global!(
             loaded: RwSignal::new(false),
             attempts,
             sessions: RwSignal::new(Vec::new()),
-            review: Memo::new(move |_| attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
+            review: memo(move || attempts.with(|a| compute_review(a, GRADUATE_STREAK))),
         }
     }
 );

@@ -5,6 +5,7 @@
 //! 英単語の横に発音記号（アメリカ英語）と読み上げのボタン、開いた例文にも読み上げのボタンを出す。
 //! 英単語を隠しているときは発音記号も隠すが、読み上げのボタンは残す（聞いて思い出す練習）。
 
+use crate::reactive::{effect, memo};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kakitori_core::test_index::{format_word_list, quiz_label, test_label};
@@ -46,7 +47,7 @@ pub fn ListScreen() -> impl IntoView {
     });
     // ホームで定期テストを選んでいるときの、選んだ小テスト
     let picks = vocab_settings().with_untracked(|s| s.picks.clone());
-    let view_test = Memo::new(move |_| {
+    let view_test = memo(move || {
         let id = view_id.get();
         w.find_test((!id.is_empty()).then_some(id.as_str()))
     });
@@ -55,7 +56,7 @@ pub fn ListScreen() -> impl IntoView {
     let opened = RwSignal::new(None::<i64>);
     let revealed = RwSignal::new(HashSet::<i64>::new());
 
-    let records = Memo::new(move |_| {
+    let records = memo(move || {
         h.attempts.with(|a| {
             w.list.with(|l| {
                 stats_by_word(a, l)
@@ -65,9 +66,9 @@ pub fn ListScreen() -> impl IntoView {
             })
         })
     });
-    let searching = Memo::new(move |_| !query.with(|q| q.trim().is_empty()));
+    let searching = memo(move || !query.with(|q| q.trim().is_empty()));
     let sel = StoredValue::new(selection);
-    let groups = Memo::new(move |_| -> Vec<Group> {
+    let groups = memo(move || -> Vec<Group> {
         if searching.get() {
             let q = query.get();
             return vec![Group {
@@ -124,7 +125,7 @@ pub fn ListScreen() -> impl IntoView {
             }]
         })
     });
-    let count = Memo::new(move |_| {
+    let count = memo(move || {
         groups.with(|gs| {
             gs.iter()
                 .flat_map(|g| g.words.iter().map(|w| w.n))
@@ -133,7 +134,7 @@ pub fn ListScreen() -> impl IntoView {
         })
     });
     // 表示中の単語（小テストにできるもの）
-    let exam_words = Memo::new(move |_| {
+    let exam_words = memo(move || {
         groups.with(|gs| {
             let mut m: BTreeMap<i64, (usize, Word)> = BTreeMap::new();
             let mut order = 0;
@@ -158,7 +159,7 @@ pub fn ListScreen() -> impl IntoView {
         sel.with_value(|s| start_exam(&ws, &s.words, s.label.clone(), false));
     };
 
-    Effect::new(move |_| {
+    effect(move || {
         hide.track();
         revealed.set(HashSet::new());
     });

@@ -6,6 +6,7 @@ pub mod ui;
 pub mod vocab;
 pub mod write;
 
+use crate::reactive::{effect, memo};
 use leptos::prelude::*;
 
 use crate::components::{Dialog, LoadGate, btn};
@@ -47,7 +48,7 @@ pub fn App() -> impl IntoView {
     });
 
     // 英単語のデータと記録は、英単語の画面を開いたときに読み込む
-    Effect::new(move |_| {
+    effect(move || {
         if !current().is_vocab() || vocab_started.get_value() {
             return;
         }
@@ -72,9 +73,8 @@ pub fn App() -> impl IntoView {
     });
 
     let q = questions();
-    let kanji_ready =
-        Memo::new(move |_| q.status.get() == LoadStatus::Ready && history().loaded.get());
-    let kanji_error = Memo::new(move |_| {
+    let kanji_ready = memo(move || q.status.get() == LoadStatus::Ready && history().loaded.get());
+    let kanji_error = memo(move || {
         let e = startup_error.get();
         if !e.is_empty() {
             return e;
@@ -86,8 +86,8 @@ pub fn App() -> impl IntoView {
     });
     let w = words();
     let vocab_ready =
-        Memo::new(move |_| w.status.get() == LoadStatus::Ready && vocab_history().loaded.get());
-    let vocab_err = Memo::new(move |_| {
+        memo(move || w.status.get() == LoadStatus::Ready && vocab_history().loaded.get());
+    let vocab_err = memo(move || {
         let e = vocab_error.get();
         if !e.is_empty() {
             return e;
@@ -99,7 +99,7 @@ pub fn App() -> impl IntoView {
     });
 
     // 漢字のテストを1つも選んでいないときは、出題・復習・練習・一覧・統計を開かずにホームへ戻す
-    Effect::new(move |_| {
+    effect(move || {
         let r = current();
         if kanji_ready.get()
             && q.none_selected.get()
@@ -113,7 +113,7 @@ pub fn App() -> impl IntoView {
     });
 
     // 「途中の回があります」の確認は、出した画面の上だけで聞く。別の画面へ移ったら閉じる
-    Effect::new(move |_| {
+    effect(move || {
         current();
         untrack(|| launcher().cancel());
     });

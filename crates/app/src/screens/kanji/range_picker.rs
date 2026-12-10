@@ -1,5 +1,6 @@
 //! 出題範囲の指定（仕様書 9.4）。回の選択と「始まり〜終わり」を足し合わせられる
 
+use crate::reactive::{effect, memo};
 use kakitori_core::kanji::questions::list_rounds;
 use kakitori_core::kanji::range::resolve_range;
 use kakitori_core::test_index::{RoundGroup, group_rounds_by_test, test_label};
@@ -24,10 +25,9 @@ pub fn RangePicker(
     #[prop(into)] range: Signal<RangeSpec>,
     #[prop(into)] on_change: Callback<RangeSpec>,
 ) -> impl IntoView {
-    let rounds = Memo::new(move |_| questions.with(|q| list_rounds(q)));
+    let rounds = memo(move || questions.with(|q| list_rounds(q)));
     // 回を定期テストごとに区切る（仕様書 9.6）。テストが1つだけなら区切らない
-    let groups =
-        Memo::new(move |_| rounds.with(|r| data().tests.with(|t| group_rounds_by_test(r, t))));
+    let groups = memo(move || rounds.with(|r| data().tests.with(|t| group_rounds_by_test(r, t))));
     let grouped = move || groups.with(|g| g.len() > 1);
     let count_in =
         move |round: i64| questions.with(|q| q.iter().filter(|x| x.round as i64 == round).count());
@@ -44,7 +44,7 @@ pub fn RangePicker(
     let from_number = RwSignal::new(0_i64);
     let to_round = RwSignal::new(0_i64);
     let to_number = RwSignal::new(0_i64);
-    Effect::new(move |_| {
+    effect(move || {
         if from_round.get() == 0
             && let Some(first) = rounds.with(|r| r.first().copied())
         {
@@ -52,13 +52,13 @@ pub fn RangePicker(
             to_round.set(first);
         }
     });
-    Effect::new(move |_| {
+    effect(move || {
         let ns = numbers_of(from_round.get());
         if !ns.contains(&from_number.get_untracked()) {
             from_number.set(ns.first().copied().unwrap_or(0));
         }
     });
-    Effect::new(move |_| {
+    effect(move || {
         let ns = numbers_of(to_round.get());
         if !ns.contains(&to_number.get_untracked()) {
             to_number.set(ns.last().copied().unwrap_or(0));

@@ -1,5 +1,6 @@
 //! 英単語の統計（仕様書 13.6）。漢字の統計と同じ形で、範囲はホームで選んだもの
 
+use crate::reactive::memo;
 use std::collections::HashSet;
 
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
@@ -54,20 +55,20 @@ fn rate_or_dash(total: usize, rate: f64) -> String {
 pub fn StatsScreen() -> impl IntoView {
     let w = words();
     let h = vocab_history();
-    let selection = Memo::new(move |_| w.selected());
-    let ids = Memo::new(move |_| {
+    let selection = memo(move || w.selected());
+    let ids = memo(move || {
         selection.with(|s| s.words.iter().map(|w| w.n.to_string()).collect::<Vec<_>>())
     });
-    let id_set = Memo::new(move |_| ids.with(|i| i.iter().cloned().collect::<HashSet<String>>()));
-    let tried = Memo::new(move |_| h.attempts.with(|a| tried_ids(a)));
-    let by_word = Memo::new(move |_| h.attempts.with(|a| w.list.with(|l| stats_by_word(a, l))));
+    let id_set = memo(move || ids.with(|i| i.iter().cloned().collect::<HashSet<String>>()));
+    let tried = memo(move || h.attempts.with(|a| tried_ids(a)));
+    let by_word = memo(move || h.attempts.with(|a| w.list.with(|l| stats_by_word(a, l))));
     let progress =
-        Memo::new(move |_| ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
-    let items = Memo::new(move |_| {
+        memo(move || ids.with(|i| tried.with(|t| h.review.with(|r| progress_of(i, t, r)))));
+    let items = memo(move || {
         selection.with(|s| by_word.with(|b| h.review.with(|r| vocab_items(&s.words, b, r))))
     });
-    let weak = Memo::new(move |_| items.with(|i| weak_vocab(i, WEAK_MIN_ATTEMPTS)));
-    let answered = Memo::new(move |_| {
+    let weak = memo(move || items.with(|i| weak_vocab(i, WEAK_MIN_ATTEMPTS)));
+    let answered = memo(move || {
         id_set.with(|set| {
             h.attempts.with(|a| {
                 tally(
@@ -78,13 +79,13 @@ pub fn StatsScreen() -> impl IntoView {
             })
         })
     });
-    let nights = Memo::new(move |_| {
+    let nights = memo(move || {
         id_set.with(|set| {
             h.attempts
                 .with(|a| nights_of(a, GRADUATE_STREAK, Some(set), 7))
         })
     });
-    let sections = Memo::new(move |_| {
+    let sections = memo(move || {
         let picks = vocab_settings().with(|s| s.picks.clone());
         selection.with(|s| {
             tried.with(|t| {
@@ -95,7 +96,7 @@ pub fn StatsScreen() -> impl IntoView {
     });
 
     // くわしく（すべての記録）
-    let blocks = Memo::new(move |_| {
+    let blocks = memo(move || {
         h.attempts.with(|a| {
             w.list.with(|l| {
                 stats_by_block(a, l, 100)
@@ -105,8 +106,8 @@ pub fn StatsScreen() -> impl IntoView {
             })
         })
     });
-    let modes = Memo::new(move |_| h.attempts.with(|a| stats_by_mode(a)));
-    let by_test = Memo::new(move |_| h.attempts.with(|a| w.tests.with(|t| stats_by_test(a, t))));
+    let modes = memo(move || h.attempts.with(|a| stats_by_mode(a)));
+    let by_test = memo(move || h.attempts.with(|a| w.tests.with(|t| stats_by_test(a, t))));
 
     let to_words = move |list: &[String]| {
         list.iter()

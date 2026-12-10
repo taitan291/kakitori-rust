@@ -1,6 +1,7 @@
 //! 紙の小テストの紙面（仕様書 13.4.1）。前の版の SheetPaper.svelte・SheetCrop.svelte。
 //! 紙面は SVG で出す（拡大してもぼやけない）。座標は紙の幅を 1 とする割合なので、SVG では 1000 倍して使う
 
+use crate::reactive::memo;
 use kakitori_core::ink::{Op, Rect, crop_ops};
 use kakitori_core::vocab::sheet::{SHEET_FONT, SheetItem, SheetLayout};
 use leptos::prelude::*;
@@ -109,7 +110,7 @@ pub fn SheetPaper(
     layout: SheetLayout,
     #[prop(into, optional)] answers: Signal<Option<Vec<String>>>,
 ) -> impl IntoView {
-    let html = Memo::new(move |_| answers.with(|a| sheet_svg(&layout, a.as_deref())));
+    let html = memo(move || answers.with(|a| sheet_svg(&layout, a.as_deref())));
     view! { <div class="contents" inner_html=html></div> }
 }
 

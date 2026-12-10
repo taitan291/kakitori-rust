@@ -1,5 +1,6 @@
 //! 復習の出題（仕様書 6.3）。連続正解の少ないもの、間違いの多いものを優先
 
+use crate::reactive::memo;
 use std::collections::HashSet;
 
 use kakitori_core::format::format_remaining;
@@ -24,9 +25,9 @@ pub fn ReviewScreen() -> impl IntoView {
     let q = questions();
     let h = history();
     let wanted = RwSignal::new(settings().with_untracked(|s| s.last_count));
-    let all_count = Memo::new(move |_| h.review.with(|r| r.len()));
+    let all_count = memo(move || h.review.with(|r| r.len()));
     // 復習リストにある問題（範囲の選択肢はこの中の回だけ）
-    let review_questions = Memo::new(move |_| {
+    let review_questions = memo(move || {
         h.review.with(|r| {
             q.list.with(|l| {
                 l.iter()
@@ -38,12 +39,12 @@ pub fn ReviewScreen() -> impl IntoView {
     });
     // 範囲。None は「すべての回」
     let chosen = RwSignal::new(None::<RangeSpec>);
-    let range = Memo::new(move |_| {
+    let range = memo(move || {
         chosen
             .get()
             .unwrap_or_else(|| review_questions.with(|l| all_rounds_range(l)))
     });
-    let entries = Memo::new(move |_| {
+    let entries = memo(move || {
         let in_range: HashSet<String> = review_questions
             .with(|l| range.with(|r| resolve_range(l, r)))
             .into_iter()
@@ -55,8 +56,8 @@ pub fn ReviewScreen() -> impl IntoView {
                 .collect::<Vec<ReviewEntry>>()
         })
     });
-    let count = Memo::new(move |_| resolve_count(wanted.get(), entries.with(Vec::len)));
-    let breakdown = Memo::new(move |_| q.scope.with(|s| h.breakdown_in(s.as_ref())));
+    let count = memo(move || resolve_count(wanted.get(), entries.with(Vec::len)));
+    let breakdown = memo(move || q.scope.with(|s| h.breakdown_in(s.as_ref())));
 
     let start = move || {
         let c = count.get_untracked();

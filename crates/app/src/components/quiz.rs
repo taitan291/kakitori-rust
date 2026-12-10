@@ -1,5 +1,6 @@
 //! 出題中の部品（漢字・英単語・練習で共通。前の版の QuizNav・QuizTop・ResultScore・ToolBar・CountPicker・layout/*）
 
+use crate::reactive::effect;
 use kakitori_core::ink::Tool;
 use kakitori_core::picker::ALL_QUESTIONS;
 use leptos::prelude::*;
@@ -340,7 +341,7 @@ pub fn CountPicker(
     } else {
         initial as f64
     });
-    Effect::new(move |_| {
+    effect(move || {
         let n = match mode.get() {
             M::All => ALL_QUESTIONS,
             M::Custom => {

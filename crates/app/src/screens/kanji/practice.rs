@@ -3,6 +3,7 @@
 //! 採点も記録もしないので、復習リストや統計は変わらない。手書きも保存しない。
 //! 結果画面・復習画面から来たとき（練習の予定がある）は、予定の問題だけを練習し、最後にその回を始める。
 
+use crate::reactive::memo;
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
@@ -63,9 +64,9 @@ pub fn PracticeScreen() -> impl IntoView {
     let inks = RwSignal::new(HashMap::<String, Vec<Op>>::new());
     let redos = RwSignal::new(HashMap::<String, Vec<Op>>::new());
 
-    let by_question = Memo::new(move |_| q.list.with(|l| h.stats(l, None).by_question));
+    let by_question = memo(move || q.list.with(|l| h.stats(l, None).by_question));
     let list_of = move |s: PracticeSource| {
-        Memo::new(move |_| {
+        memo(move || {
             q.list.with(|l| {
                 h.review
                     .with(|r| by_question.with(|st| practice_questions(l, r, st, s)))
@@ -96,17 +97,17 @@ pub fn PracticeScreen() -> impl IntoView {
     // 範囲。None は「すべての回」（対象を切り替えたら戻す）
     let chosen = RwSignal::new(None::<RangeSpec>);
     let range_open = RwSignal::new(false);
-    let source_list = Memo::new(move |_| match source.get() {
+    let source_list = memo(move || match source.get() {
         PracticeSource::Review => review_list.get(),
         PracticeSource::Missed => missed_list.get(),
         PracticeSource::All => all_list.get(),
     });
-    let range = Memo::new(move |_| {
+    let range = memo(move || {
         chosen
             .get()
             .unwrap_or_else(|| source_list.with(|l| all_rounds_range(l)))
     });
-    let list = Memo::new(move |_| {
+    let list = memo(move || {
         if let Some(p) = &plan_list {
             return p.clone();
         }
@@ -122,7 +123,7 @@ pub fn PracticeScreen() -> impl IntoView {
         seed.track();
         shuffle(&base, &mut MathRandom)
     });
-    let question = Memo::new(move |_| {
+    let question = memo(move || {
         list.with(|l| {
             if l.is_empty() {
                 None
@@ -131,22 +132,22 @@ pub fn PracticeScreen() -> impl IntoView {
             }
         })
     });
-    let qid = Memo::new(move |_| question.with(|x| x.as_ref().map(|x| x.id.clone())));
-    let ops = Memo::new(move |_| {
+    let qid = memo(move || question.with(|x| x.as_ref().map(|x| x.id.clone())));
+    let ops = memo(move || {
         qid.with(|id| {
             id.as_ref()
                 .and_then(|id| inks.with(|m| m.get(id).cloned()))
                 .unwrap_or_default()
         })
     });
-    let redo = Memo::new(move |_| {
+    let redo = memo(move || {
         qid.with(|id| {
             id.as_ref()
                 .and_then(|id| redos.with(|m| m.get(id).cloned()))
                 .unwrap_or_default()
         })
     });
-    let len = Memo::new(move |_| list.with(Vec::len));
+    let len = memo(move || list.with(Vec::len));
 
     let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
         let Some(id) = qid.get_untracked() else {
@@ -306,7 +307,7 @@ pub fn PracticeScreen() -> impl IntoView {
         }
     };
 
-    let has_question = Memo::new(move |_| question.with(Option::is_some));
+    let has_question = memo(move || question.with(Option::is_some));
     move || {
         if !has_question.get() {
             return view! {

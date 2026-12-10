@@ -1,6 +1,7 @@
 //! 漢字一覧。問題データの漢字を回ごとに並べる。カードを押すと例文と意味が開く。
 //! 「漢字を隠す」で、読みから漢字を思い出す確認にも使える（記録はしない）。
 
+use crate::reactive::memo;
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::kanji::list::{KanjiListFilter, filter_kanji_list, group_by_round};
@@ -25,12 +26,11 @@ pub fn ListScreen() -> impl IntoView {
     let show_all = RwSignal::new(false);
     let opened = RwSignal::new(HashSet::<String>::new());
 
-    let rounds = Memo::new(move |_| q.list.with(|l| list_rounds(l)));
+    let rounds = memo(move || q.list.with(|l| list_rounds(l)));
     // 回の選択肢を定期テストごとに区切る（テストが1つだけなら区切らない）
-    let round_groups =
-        Memo::new(move |_| rounds.with(|r| q.tests.with(|t| group_rounds_by_test(r, t))));
+    let round_groups = memo(move || rounds.with(|r| q.tests.with(|t| group_rounds_by_test(r, t))));
     // 回 → その回のテストの名前（テストが2つ以上あるときだけ、見出しに使う）
-    let test_of_round = Memo::new(move |_| {
+    let test_of_round = memo(move || {
         round_groups.with(|gs| {
             let mut m: HashMap<i64, String> = HashMap::new();
             if gs.len() > 1 {
@@ -48,14 +48,14 @@ pub fn ListScreen() -> impl IntoView {
             m
         })
     });
-    let shown = Memo::new(move |_| {
+    let shown = memo(move || {
         let f = KanjiListFilter {
             round: round.get(),
             query: query.get(),
         };
         q.list.with(|l| filter_kanji_list(l, &f))
     });
-    let groups = Memo::new(move |_| shown.with(|s| group_by_round(s)));
+    let groups = memo(move || shown.with(|s| group_by_round(s)));
     let filtered = move || round.with(Option::is_some) || !query.with(|s| s.trim().is_empty());
 
     let toggle = move |id: &str| {
@@ -83,8 +83,8 @@ pub fn ListScreen() -> impl IntoView {
         let id = x.id.clone();
         let id2 = id.clone();
         let id3 = id.clone();
-        let open = Memo::new(move |_| is_open(&id));
-        let in_review = Memo::new(move |_| h.review.with(|r| r.contains(&id2)));
+        let open = memo(move || is_open(&id));
+        let in_review = memo(move || h.review.with(|r| r.contains(&id2)));
         let detail_id = format!("detail-{}", x.id);
         let (kanji, yomi, furu, imi) = (
             x.kanji.clone(),

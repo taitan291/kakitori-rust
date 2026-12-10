@@ -2,6 +2,7 @@
 //! A・B は例文の中の形が答え、C は日本語の訳が答え。枠は漢字と共通の GradingFrame。
 //! 紙の小テスト（仕様書 13.4.1）は答えの場所を広げて紙面ごと見せる（はみ出した字も入れる）
 
+use crate::reactive::memo;
 use kakitori_core::ink::{Rect, grading_rect};
 use kakitori_core::vocab::sheet::sheet_answer_text;
 use leptos::html;
@@ -23,7 +24,7 @@ use crate::state::vocab::words;
 #[component]
 pub fn GradingScreen() -> impl IntoView {
     let quiz = vocab_quiz();
-    let index = Memo::new(move |_| quiz.index());
+    let index = memo(move || quiz.index());
     let CurrentWord {
         word,
         kind,
@@ -31,8 +32,8 @@ pub fn GradingScreen() -> impl IntoView {
     } = CurrentWord::new(quiz, index);
     let node = NodeRef::<html::Div>::new();
     let (bw, bh) = use_box(node);
-    let sheet = Memo::new(move |_| quiz.sheet.get());
-    let crop_rect = Memo::new(move |_| {
+    let sheet = memo(move || quiz.sheet.get());
+    let crop_rect = memo(move || {
         let i = index.get();
         sheet.with(|s| {
             let s = s.as_ref()?;
@@ -53,7 +54,7 @@ pub fn GradingScreen() -> impl IntoView {
     let pdf_busy = RwSignal::new(false);
     let menu_open = RwSignal::new(false);
     let pdf_error = RwSignal::new(String::new());
-    let sheet_answers = Memo::new(move |_| {
+    let sheet_answers = memo(move || {
         let ids = quiz.quiz.with(|q| {
             q.as_ref()
                 .map(|q| q.question_ids.clone())

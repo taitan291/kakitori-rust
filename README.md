@@ -36,11 +36,11 @@ Nix を使わない場合は [rustup](https://rustup.rs/) と [Trunk](https://tr
 
 | コマンド                                                                      | 内容                                         |
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
-| `trunk build --release`                                                       | 本番用のビルド（`dist/`）                    |
+| `bash scripts/build-release.sh`                                               | 本番用のビルド（`dist/`）                    |
 | `cargo test --workspace --exclude kakitori-app`                               | 単体テスト（計算・ビルドの道具・ログイン）   |
 | `cargo clippy --workspace --exclude kakitori-app -- -D warnings`              | 静的チェック（手元で動く部分）               |
 | `cargo clippy -p kakitori-app --target wasm32-unknown-unknown -- -D warnings` | 静的チェック（画面）                         |
-| `cd e2e && npm ci && npx playwright test`                                     | 画面のテスト（先に `trunk build --release`） |
+| `cd e2e && npm ci && npx playwright test`                                     | 画面のテスト（先に本番用のビルド）           |
 | `cargo run -p kakitori-build -- validate ../kakitori-data`                    | 問題データの検査                             |
 | `nix fmt`                                                                     | treefmt で全体を整形（Rust・Nix・JS）        |
 
@@ -51,7 +51,7 @@ Nix を使わない場合は [rustup](https://rustup.rs/) と [Trunk](https://tr
 手元でログインを含めて試すとき:
 
 ```sh
-trunk build --release
+bash scripts/build-release.sh
 cp .dev.vars.example .dev.vars          # 値は手元用
 wrangler pages dev dist --port 8788     # http://localhost:8788
 ```
@@ -60,7 +60,7 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 
 - `main` に push すると本番（https://kanji.taitan.uk ）に、それ以外のブランチはプレビュー URL に自動でデプロイされます。
 - Rust への移行期間は、PR なしで `main` に入れています。移行が終わったら、`develop` 向けの PR で進め、まとめて `develop` → `main` に入れる形に戻します。
-- ビルドコマンドは `bash scripts/cloudflare-build.sh`（Cloudflare のビルド環境に rustup と Trunk を入れてから `trunk build --release`）、出力先は `dist`。
+- ビルドコマンドは `bash scripts/cloudflare-build.sh`（Cloudflare のビルド環境に rustup と Trunk を入れてから `scripts/build-release.sh`）、出力先は `dist`。
 - Pages の変数とシークレット（本番とプレビューの両方。前の版と同じ）:
 
 | 名前               | 用途                                                                    |

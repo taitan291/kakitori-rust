@@ -11,6 +11,7 @@
 mod components;
 mod dom;
 mod handwriting;
+mod reactive;
 mod screens;
 mod state;
 mod storage;

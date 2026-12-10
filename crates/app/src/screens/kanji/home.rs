@@ -1,5 +1,6 @@
 //! 漢字のホーム
 
+use crate::reactive::memo;
 use kakitori_core::backup::BackupKind;
 use kakitori_core::format::format_remaining;
 use kakitori_core::test_index::test_label;
@@ -26,13 +27,13 @@ pub fn HomeScreen() -> impl IntoView {
     );
     let last_export = last_export_at(BackupKind::Kanji);
     // 選んでいるテストの中の復習リストの件数
-    let review_count = Memo::new(move |_| {
+    let review_count = memo(move || {
         h.review.with(|r| {
             q.list
                 .with(|l| l.iter().filter(|x| r.contains(&x.id)).count())
         })
     });
-    let breakdown = Memo::new(move |_| q.scope.with(|s| h.breakdown_in(s.as_ref())));
+    let breakdown = memo(move || q.scope.with(|s| h.breakdown_in(s.as_ref())));
     let none = move || q.none_selected.get();
     let count_in = move |rounds: &[i64]| {
         q.all.with(|a| {

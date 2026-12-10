@@ -1,5 +1,6 @@
 //! 漢字の解答画面と自己採点（仕様書 4.1、3.4）
 
+use crate::reactive::memo;
 use kakitori_core::ink::Op;
 use kakitori_core::types::Question;
 use leptos::html;
@@ -31,7 +32,7 @@ pub fn AnswerScreen() -> impl IntoView {
         show_answer,
         ..
     } = flow;
-    let question = Memo::new(move |_| {
+    let question = memo(move || {
         quiz.question_id(index.get())
             .and_then(|id| questions().get(&id))
     });
@@ -197,12 +198,12 @@ pub fn GradingCard(question: Question, #[prop(into)] ops: Signal<Vec<Op>>) -> im
 #[component]
 pub fn GradingScreen() -> impl IntoView {
     let quiz = kanji_quiz();
-    let index = Memo::new(move |_| quiz.index());
-    let question = Memo::new(move |_| {
+    let index = memo(move || quiz.index());
+    let question = memo(move || {
         quiz.question_id(index.get())
             .and_then(|id| questions().get(&id))
     });
-    let ops = Memo::new(move |_| {
+    let ops = memo(move || {
         quiz.inks
             .with(|v| v.get(index.get()).cloned().unwrap_or_default())
     });

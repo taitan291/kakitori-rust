@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// 先に、リポジトリのいちばん上で trunk build --release をしておく（dist/ を配る）
+// 先に、リポジトリのいちばん上で bash scripts/build-release.sh をしておく（dist/ を配る）
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,

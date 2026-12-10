@@ -1,5 +1,6 @@
 //! 英単語の結果（岩英語の結果画面と同じ。仕様書 13.3）
 
+use crate::reactive::{effect, memo};
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::vocab::modes::{TestKind, TestMode, VocabMode, mode_info};
 use kakitori_core::vocab::paper::build_paper;
@@ -58,7 +59,7 @@ fn run(r: &VocabResult, mode: VocabMode, list: Vec<Word>, review: bool) {
 #[component]
 pub fn ResultScreen() -> impl IntoView {
     let result = vocab_result();
-    let total = Memo::new(move |_| result.with(|r| r.as_ref().map_or(0, |r| r.numbers.len())));
+    let total = memo(move || result.with(|r| r.as_ref().map_or(0, |r| r.numbers.len())));
     // 点数のカードの上に出す、何をしたか（モード・範囲・復習）
     let title = Signal::derive(move || {
         result.with(|r| {
@@ -75,7 +76,7 @@ pub fn ResultScreen() -> impl IntoView {
                 .unwrap_or_default()
         })
     });
-    let wrong_words = Memo::new(move |_| {
+    let wrong_words = memo(move || {
         result.with(|r| {
             let mut v: Vec<Word> = r
                 .as_ref()
@@ -86,7 +87,7 @@ pub fn ResultScreen() -> impl IntoView {
         })
     });
 
-    Effect::new(move |_| {
+    effect(move || {
         if result.with(Option::is_none) {
             leave(Route::EnResult, Route::En);
         }

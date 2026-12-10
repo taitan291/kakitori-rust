@@ -2,6 +2,7 @@
 //! 1問ずつ「手書き」か「キーボード」を選べる。
 //! 手書きの欄は横長で、英単語を書く A・B は英語ノートの4本線を引く。太さは横長の欄に合わせて細くする。
 
+use crate::reactive::{effect, memo};
 use kakitori_core::draft::InputMethod;
 use kakitori_core::ink::{ERASER_WIDTH, Tool};
 use kakitori_core::vocab::modes::TestKind;
@@ -42,7 +43,7 @@ pub fn AnswerScreen() -> impl IntoView {
         kind,
         choices: choice_words,
     } = CurrentWord::new(quiz, index);
-    let method = Memo::new(move |_| {
+    let method = memo(move || {
         quiz.methods
             .with(|m| m.get(index.get()).copied().unwrap_or(InputMethod::Ink))
     });
@@ -51,7 +52,7 @@ pub fn AnswerScreen() -> impl IntoView {
     guard_route(quiz, Route::EnWrite);
 
     // キーボードのときは、問題が変わるたびに入力欄にカーソルを置く
-    Effect::new(move |_| {
+    effect(move || {
         index.track();
         if method.get() == InputMethod::Type && !show_answer.get() {
             request_animation_frame(move || {

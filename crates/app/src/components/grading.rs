@@ -7,6 +7,7 @@
 //! peek のときは、まとめて採点する回の解答中に「分からない」を押した問題の答えを見せる（○× はもう×で決まり）。
 //! 「分からない」を押した問題は、どの場合も ○× を付け直せない
 
+use crate::reactive::memo;
 use leptos::prelude::*;
 
 use super::btn;
@@ -38,17 +39,17 @@ pub fn GradingFrame(
     class: &'static str,
     children: ChildrenFn,
 ) -> impl IntoView {
-    let index = Memo::new(move |_| quiz.index());
-    let total = Memo::new(move |_| quiz.len());
-    let grades = Memo::new(move |_| {
+    let index = memo(move || quiz.index());
+    let total = memo(move || quiz.len());
+    let grades = memo(move || {
         quiz.quiz
             .with(|q| q.as_ref().map(|q| q.grades.clone()).unwrap_or_default())
     });
-    let current = Memo::new(move |_| grades.with(|g| g.get(index.get()).copied().flatten()));
+    let current = memo(move || grades.with(|g| g.get(index.get()).copied().flatten()));
     // 「分からない」を押した問題（×で決まり、付け直せない）
-    let locked = Memo::new(move |_| quiz.gave_up_at(index.get()));
+    let locked = memo(move || quiz.gave_up_at(index.get()));
     // step のとき、行ける一番先の問題（まだ ○× のない最初の問題）
-    let reach = Memo::new(move |_| {
+    let reach = memo(move || {
         let t = total.get();
         if !step || peek {
             return t.saturating_sub(1);
@@ -59,7 +60,7 @@ pub fn GradingFrame(
                 .unwrap_or(t.saturating_sub(1))
         })
     });
-    let can_finish = Memo::new(move |_| {
+    let can_finish = memo(move || {
         if step {
             quiz.all_graded()
         } else {

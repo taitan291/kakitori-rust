@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cloudflare Pages のビルド（docs/cloudflare-setup.md）。
 #   ビルドコマンド: bash scripts/cloudflare-build.sh    ビルド出力ディレクトリ: dist
-# Cloudflare のビルド環境には Rust がないので、rustup と Trunk を入れてから trunk build --release する。
+# Cloudflare のビルド環境には Rust がないので、rustup と Trunk を入れてから scripts/build-release.sh でビルドする。
 # 手元でも同じように動く（入っていれば入れない）。
 set -euo pipefail
 
@@ -31,4 +31,9 @@ cargo --version
 trunk --version
 # 問題データの取得（KANJI_DATA_TAKEN）・ログインの WebAssembly（functions/lib/）・フォント・sw.js は
 # Trunk.toml のフックで作る
-trunk build --release
+if ! bash scripts/build-release.sh; then
+  # wasm を小さくする設定（build-std）は Rust の試験中の機能なので、Rust の版が上がって使えなくなったときは
+  # いつもの設定でビルドして、デプロイは止めない（CI の scripts/build-release.sh は失敗するので気づける）
+  echo "wasm を小さくする設定でビルドできなかったので、いつもの設定でビルドします"
+  trunk build --release
+fi

@@ -1,5 +1,6 @@
 //! 結果（仕様書 6.2）
 
+use crate::reactive::memo;
 use kakitori_core::quiz::QuizPhase;
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::types::Mode;
@@ -18,22 +19,21 @@ use crate::state::router::{Route, go};
 pub fn ResultScreen() -> impl IntoView {
     let quiz = kanji_quiz();
     guard_route(quiz, Route::Result);
-    let confirmed = Memo::new(move |_| {
+    let confirmed = memo(move || {
         quiz.quiz.with(|q| {
             q.as_ref()
                 .filter(|q| q.phase == QuizPhase::Confirmed)
                 .cloned()
         })
     });
-    let wrong = Memo::new(move |_| {
+    let wrong = memo(move || {
         confirmed.with(|q| {
             q.as_ref()
                 .map(|q| q.wrong_question_ids())
                 .unwrap_or_default()
         })
     });
-    let total =
-        Memo::new(move |_| confirmed.with(|q| q.as_ref().map_or(0, |q| q.question_ids.len())));
+    let total = memo(move || confirmed.with(|q| q.as_ref().map_or(0, |q| q.question_ids.len())));
     // 点数のカードの上に出す、何をしたか
     let title = Signal::derive(move || {
         confirmed

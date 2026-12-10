@@ -1,5 +1,6 @@
 //! 統計の部品（漢字・英単語で共通。前の版の components/stats/*）
 
+use crate::reactive::memo;
 use kakitori_core::config::WEAK_MIN_ATTEMPTS;
 use kakitori_core::format::format_rate;
 use kakitori_core::kanji::stats::KanjiItem;
@@ -329,14 +330,14 @@ pub fn WeakPanel<T: HasStat>(
     #[prop(optional, into)] on_more: Option<Callback<()>>,
 ) -> impl IntoView {
     let selectable = limit.is_none();
-    let shown = Memo::new(move |_| {
+    let shown = memo(move || {
         items.with(|i| match limit {
             Some(l) => i.iter().take(l).cloned().collect::<Vec<T>>(),
             None => i.clone(),
         })
     });
     let selected = RwSignal::new(Vec::<String>::new());
-    let targets = Memo::new(move |_| {
+    let targets = memo(move || {
         if selectable {
             selected.get()
         } else {
@@ -485,7 +486,7 @@ pub fn ItemBrowser<T: HasStat>(
     let reverse = RwSignal::new(false);
     let limit = RwSignal::new(PAGE);
 
-    let shown = Memo::new(move |_| {
+    let shown = memo(move || {
         let g = group.get();
         let ids: Option<std::collections::HashSet<String>> = (!g.is_empty()).then(|| {
             sections.with(|ss| {
