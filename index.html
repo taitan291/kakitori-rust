@@ -12,6 +12,72 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>漢字と英単語の書き取り</title>
+    <script>
+      // wasm を読み込むあいだに、起動に要るものを取り始める（wasm が届いてからだと、そのぶん待つ）。
+      // 先に取ったデータと記録は Rust の側が1回だけ使い、ないときや失敗したときは Rust の側で読み直す
+      (function () {
+        var en = /^#\/en(\/|\?|$)/.test(location.hash);
+        // 1) 問題データとテストの一覧（英単語の画面で開いたときは英単語のデータも）。state/data.rs の fetch_data が使う
+        var o = { credentials: "same-origin", cache: "no-cache" };
+        var data = (window.__kakitoriData = {});
+        var get = function (u) {
+          data[u] = fetch(u, o);
+          data[u].catch(function () {});
+        };
+        get("/data/questions.json");
+        get("/data/tests.json");
+        if (en) get("/data/vocab.json");
+        // 2) 記録のデータベースを開き（形を作るのもここだけ）、解答と回を読む。storage/repos.rs が使う。
+        // 名前と形（版 1）は前の版から変えない（記録の引き継ぎのため）
+        var done = function (r) {
+          return new Promise(function (ok, ng) {
+            r.onsuccess = function () {
+              ok(r.result);
+            };
+            r.onerror = function () {
+              ng(r.error);
+            };
+          });
+        };
+        var dbs = {};
+        var open = function (name) {
+          if (!dbs[name]) {
+            var r = indexedDB.open(name, 1);
+            r.onupgradeneeded = function (e) {
+              if (e.oldVersion >= 1) return;
+              var d = r.result;
+              var a = d.createObjectStore("attempts", { keyPath: "id" });
+              a.createIndex("questionId", "questionId");
+              a.createIndex("answeredAt", "answeredAt");
+              d.createObjectStore("sessions", { keyPath: "id" });
+              d.createObjectStore("draft");
+            };
+            dbs[name] = done(r);
+            dbs[name].catch(function () {
+              delete dbs[name];
+            });
+          }
+          return dbs[name];
+        };
+        var records = {};
+        var read = function (name) {
+          records[name] = open(name)
+            .then(function (d) {
+              var t = d.transaction(["attempts", "sessions"]);
+              return Promise.all([done(t.objectStore("attempts").getAll()), done(t.objectStore("sessions").getAll())]);
+            })
+            .then(function (v) {
+              return [JSON.stringify(v[0]), JSON.stringify(v[1])];
+            });
+          records[name].catch(function () {});
+        };
+        window.__kakitoriDb = { open: open, records: records };
+        try {
+          read("kanji-study");
+          if (en) read("kanji-study-vocab");
+        } catch (e) {}
+      })();
+    </script>
     <link data-trunk rel="tailwind-css" href="crates/app/style/app.css" />
     <link data-trunk rel="rust" href="crates/app/Cargo.toml" data-wasm-opt="z" data-bin="kakitori-app" />
     <link data-trunk rel="copy-dir" href="public/icons" />

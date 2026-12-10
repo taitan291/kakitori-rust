@@ -5,9 +5,9 @@ use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode};
+use web_sys::{IdbDatabase, IdbRequest, IdbTransaction, IdbTransactionMode};
 
-use crate::dom::{to_json, window};
+use crate::dom::to_json;
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -15,10 +15,10 @@ fn err(e: JsValue) -> String {
     crate::dom::js_error_message(&e)
 }
 
-/// 要求が終わるまで待つ
-async fn wait(req: &IdbRequest) -> Result<JsValue> {
+/// 要求が終わったら結果になる Promise（何度でも待てる）
+fn promise(req: &IdbRequest) -> js_sys::Promise {
     let req2 = req.clone();
-    let p = js_sys::Promise::new(&mut |resolve, reject| {
+    js_sys::Promise::new(&mut |resolve, reject| {
         let r = req2.clone();
         let ok = Closure::once_into_js(move |_e: web_sys::Event| {
             let _ = resolve.call1(&JsValue::NULL, &r.result().unwrap_or(JsValue::UNDEFINED));
@@ -35,8 +35,12 @@ async fn wait(req: &IdbRequest) -> Result<JsValue> {
         });
         req2.set_onsuccess(Some(ok.unchecked_ref()));
         req2.set_onerror(Some(ng.unchecked_ref()));
-    });
-    JsFuture::from(p).await.map_err(err)
+    })
+}
+
+/// 要求が終わるまで待つ
+async fn wait(req: &IdbRequest) -> Result<JsValue> {
+    JsFuture::from(promise(req)).await.map_err(err)
 }
 
 /// トランザクションが終わる（書き込みが確定する）まで待つ
@@ -62,58 +66,41 @@ async fn done(tx: &IdbTransaction) -> Result<()> {
     JsFuture::from(p).await.map(|_| ()).map_err(err)
 }
 
-/// 記録用のデータベースを開く。版 1 の形（attempts・sessions・draft）を作る（漢字・英単語で同じ形）
-pub async fn open_records_db(name: &str) -> Result<IdbDatabase> {
-    let factory = window()
-        .indexed_db()
+/// いくつかのストアの中身を、1つのトランザクションで同時に読む。
+/// ストアごとに全部を1つの JSON の文字列にして返す（1件ずつ JavaScript と行き来すると、記録が多いとき遅い）
+pub async fn read_all<const N: usize>(db: &IdbDatabase, stores: [&str; N]) -> Result<[String; N]> {
+    let names = js_sys::Array::new();
+    for s in stores {
+        names.push(&JsValue::from_str(s));
+    }
+    let tx = db.transaction_with_str_sequence(&names).map_err(err)?;
+    let all = js_sys::Array::new();
+    for s in stores {
+        let st = tx.object_store(s).map_err(err)?;
+        all.push(&promise(&st.get_all().map_err(err)?));
+    }
+    let vs: js_sys::Array = JsFuture::from(js_sys::Promise::all(&all))
+        .await
         .map_err(err)?
-        .ok_or("IndexedDB が使えません")?;
-    let req: IdbOpenDbRequest = factory.open_with_u32(name, 1).map_err(err)?;
-    let r2 = req.clone();
-    let upgrade = Closure::<dyn FnMut(web_sys::IdbVersionChangeEvent)>::new(
-        move |e: web_sys::IdbVersionChangeEvent| {
-            if e.old_version() >= 1.0 {
-                return;
-            }
-            let Ok(db) = r2.result().and_then(|v| v.dyn_into::<IdbDatabase>()) else {
-                return;
-            };
-            let params = web_sys::IdbObjectStoreParameters::new();
-            params.set_key_path(&JsValue::from_str("id"));
-            if let Ok(attempts) =
-                db.create_object_store_with_optional_parameters("attempts", &params)
-            {
-                let _ = attempts.create_index_with_str("questionId", "questionId");
-                let _ = attempts.create_index_with_str("answeredAt", "answeredAt");
-            }
-            let _ = db.create_object_store_with_optional_parameters("sessions", &params);
-            let _ = db.create_object_store("draft");
-        },
-    );
-    req.set_onupgradeneeded(Some(upgrade.as_ref().unchecked_ref()));
-    let v = wait(&req).await;
-    drop(upgrade);
-    v?.dyn_into::<IdbDatabase>().map_err(err)
+        .unchecked_into();
+    Ok(std::array::from_fn(|i| {
+        js_sys::JSON::stringify(&vs.get(i as u32))
+            .ok()
+            .and_then(|s| s.as_string())
+            .unwrap_or_default()
+    }))
 }
 
-/// ストアの中身を全部読む。読めない記録は飛ばす。
-/// 全部を1つの JSON の文字列にしてから読む（1件ずつ JavaScript と行き来すると、記録が多いとき遅い）
-pub async fn get_all<T: serde::de::DeserializeOwned>(
-    db: &IdbDatabase,
-    store: &str,
-) -> Result<Vec<T>> {
-    let tx = db.transaction_with_str(store).map_err(err)?;
-    let s = tx.object_store(store).map_err(err)?;
-    let v = wait(&s.get_all().map_err(err)?).await?;
-    let json = js_sys::JSON::stringify(&v)
-        .ok()
-        .and_then(|s| s.as_string())
-        .unwrap_or_default();
-    let raws: Vec<&serde_json::value::RawValue> = serde_json::from_str(&json).unwrap_or_default();
-    Ok(raws
-        .into_iter()
+/// read_all で読んだ JSON の配列を読む。読めない記録は飛ばす
+/// （ふつうは全部まとめて1回で読み、読めない記録があったときだけ1件ずつ読む）
+pub fn parse_all<T: serde::de::DeserializeOwned>(json: &str) -> Vec<T> {
+    if let Ok(v) = serde_json::from_str(json) {
+        return v;
+    }
+    let raws: Vec<&serde_json::value::RawValue> = serde_json::from_str(json).unwrap_or_default();
+    raws.into_iter()
         .filter_map(|r| serde_json::from_str(r.get()).ok())
-        .collect())
+        .collect()
 }
 
 /// キーで1つ読む

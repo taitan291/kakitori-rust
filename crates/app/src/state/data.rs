@@ -2,13 +2,14 @@
 
 use std::cell::RefCell;
 
+use js_sys::Reflect;
 use kakitori_core::test_index::{TestIndex, parse_test_index};
 use serde_json::Value;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{RequestCache, RequestCredentials, RequestInit, Response};
 
-use crate::dom::{console_warn, js_error_message, to_json, window};
+use crate::dom::{console_warn, js_error_message, window};
 
 #[derive(Debug, Clone)]
 pub enum FetchError {
@@ -29,10 +30,13 @@ impl FetchError {
 /// /data/ のデータを読む。キャッシュより新しいものを優先する。
 /// ログインが切れていたら（401）、今の画面に戻れるようにしてログイン画面へ移る
 pub async fn fetch_data(path: &str) -> Result<Value, FetchError> {
-    let init = RequestInit::new();
-    init.set_credentials(RequestCredentials::SameOrigin);
-    init.set_cache(RequestCache::NoCache);
-    let res = JsFuture::from(window().fetch_with_str_and_init(path, &init))
+    let req = take_prefetch(path).unwrap_or_else(|| {
+        let init = RequestInit::new();
+        init.set_credentials(RequestCredentials::SameOrigin);
+        init.set_cache(RequestCache::NoCache);
+        window().fetch_with_str_and_init(path, &init)
+    });
+    let res = JsFuture::from(req)
         .await
         .map_err(|e| FetchError::Other(js_error_message(&e)))?;
     let res: Response = res
@@ -52,13 +56,29 @@ pub async fn fetch_data(path: &str) -> Result<Value, FetchError> {
     if !res.ok() {
         return Err(FetchError::Other(format!("HTTP {}", res.status())));
     }
-    let json = res
-        .json()
+    // 文字列のまま Rust で読む（JavaScript で JSON にしてから文字列に戻すより速い）
+    let text = res
+        .text()
         .map_err(|e| FetchError::Other(js_error_message(&e)))?;
-    let v = JsFuture::from(json)
+    let text = JsFuture::from(text)
         .await
-        .map_err(|e| FetchError::Other(js_error_message(&e)))?;
-    to_json(&v).ok_or_else(|| FetchError::Other("JSON を読めません".into()))
+        .map_err(|e| FetchError::Other(js_error_message(&e)))?
+        .as_string()
+        .unwrap_or_default();
+    serde_json::from_str(&text).map_err(|_| FetchError::Other("JSON を読めません".into()))
+}
+
+/// index.html が wasm を読み込むあいだに取り始めた /data/ の読み込み（1回だけ使う。
+/// 読み直すときは新しく取る）
+fn take_prefetch(path: &str) -> Option<js_sys::Promise> {
+    let all = Reflect::get(&window(), &"__kakitoriData".into()).ok()?;
+    if !all.is_object() {
+        return None;
+    }
+    let key = JsValue::from_str(path);
+    let p: js_sys::Promise = Reflect::get(&all, &key).ok()?.dyn_into().ok()?;
+    let _ = Reflect::delete_property(all.unchecked_ref::<js_sys::Object>(), &key);
+    Some(p)
 }
 
 thread_local! {

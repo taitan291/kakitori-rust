@@ -1,15 +1,15 @@
 //! 記録と採点前の回の保存（前の版の storage/kanji/*、storage/vocab/*）。
 //! 漢字は IndexedDB の kanji-study、英単語は kanji-study-vocab（名前は記録の引き継ぎのため変えない）
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
+use js_sys::Reflect;
 use kakitori_core::draft::{Draft, VocabDraft, sanitize_draft, sanitize_vocab_draft};
 use kakitori_core::types::{Attempt, Session};
 use kakitori_core::vocab::records::{VocabAttempt, VocabSession};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
 use web_sys::IdbDatabase;
 
 use super::idb::{self, Result, Write};
@@ -19,18 +19,40 @@ pub const VOCAB_DB: &str = "kanji-study-vocab";
 /// 採点前の回のキー（漢字・英単語とも同時に1つまで）
 pub const DRAFT_KEY: &str = "current";
 
-thread_local! {
-    static DBS: RefCell<HashMap<&'static str, IdbDatabase>> = RefCell::new(HashMap::new());
+/// データベースを開く。開くのと、データベースの形（版 1: attempts・sessions・draft）を作るのは
+/// index.html の window.__kakitoriDb.open（wasm を読み込むあいだに開き始めるため。開いたものは使い回し、
+/// 開けなかったときは次にまた開く）
+async fn db(name: &'static str) -> Result<IdbDatabase> {
+    let p = early("open")
+        .and_then(|f| call(&f, name))
+        .ok_or("IndexedDB が使えません")?;
+    JsFuture::from(p)
+        .await
+        .map_err(|e| crate::dom::js_error_message(&e))?
+        .dyn_into()
+        .map_err(|_| "IndexedDB を開けません".to_string())
 }
 
-/// データベースを開く（開いたものは使い回す）
-async fn db(name: &'static str) -> Result<IdbDatabase> {
-    if let Some(d) = DBS.with(|m| m.borrow().get(name).cloned()) {
-        return Ok(d);
-    }
-    let d = idb::open_records_db(name).await?;
-    DBS.with(|m| m.borrow_mut().insert(name, d.clone()));
-    Ok(d)
+/// index.html の window.__kakitoriDb にあるもの（open は関数、records は読み始めた記録）
+fn early(key: &str) -> Option<JsValue> {
+    let all = Reflect::get(&crate::dom::window(), &"__kakitoriDb".into()).ok()?;
+    let v = Reflect::get(&all, &key.into()).ok()?;
+    (!v.is_undefined() && !v.is_null()).then_some(v)
+}
+
+fn call(f: &JsValue, name: &str) -> Option<js_sys::Promise> {
+    let f: &js_sys::Function = f.dyn_ref()?;
+    f.call1(&JsValue::NULL, &name.into()).ok()?.dyn_into().ok()
+}
+
+/// index.html が読み始めた記録（[解答, 回] の JSON の文字列）を1回だけ受け取る
+async fn early_records(name: &str) -> Option<[String; 2]> {
+    let records = early("records")?;
+    let key = JsValue::from_str(name);
+    let p: js_sys::Promise = Reflect::get(&records, &key).ok()?.dyn_into().ok()?;
+    let _ = Reflect::delete_property(records.unchecked_ref::<js_sys::Object>(), &key);
+    let v: js_sys::Array = JsFuture::from(p).await.ok()?.dyn_into().ok()?;
+    Some([v.get(0).as_string()?, v.get(1).as_string()?])
 }
 
 /// IndexedDB に入れる JSON の文字列。バックアップの書き出しと同じ書き方（字下げつき）にして、
@@ -48,10 +70,14 @@ pub struct Records<S, A> {
 async fn load_records<S: DeserializeOwned, A: DeserializeOwned>(
     name: &'static str,
 ) -> Result<Records<S, A>> {
-    let d = db(name).await?;
-    let attempts = idb::get_all(&d, "attempts").await?;
-    let sessions = idb::get_all(&d, "sessions").await?;
-    Ok(Records { sessions, attempts })
+    let [attempts, sessions] = match early_records(name).await {
+        Some(r) => r,
+        None => idb::read_all(&db(name).await?, ["attempts", "sessions"]).await?,
+    };
+    Ok(Records {
+        sessions: idb::parse_all(&sessions),
+        attempts: idb::parse_all(&attempts),
+    })
 }
 
 /// 採点の確定（設計計画書 4.2）。1つのトランザクションで記録を足し、手書きのデータを消す

@@ -79,8 +79,8 @@ impl VocabWords {
             return;
         }
         self.status.set(LoadStatus::Loading);
-        let raw = fetch_data("/data/vocab.json").await;
-        let index = load_test_index().await;
+        // データとテストの一覧は同時に取る
+        let (raw, index) = futures::join!(fetch_data("/data/vocab.json"), load_test_index());
         match raw {
             Ok(raw) => {
                 let r = parse_words(&raw);

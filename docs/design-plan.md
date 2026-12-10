@@ -52,7 +52,7 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 ├── Cargo.toml、Cargo.lock        ← ワークスペース
 ├── rust-toolchain.toml           ← Rust の版（wasm32-unknown-unknown つき）
 ├── Trunk.toml                    ← ビルドの設定とフック
-├── index.html                    ← Trunk の入口（CSS・wasm・コピーするファイル）
+├── index.html                    ← Trunk の入口（CSS・wasm・コピーするファイル）。起動を速くする小さなスクリプト（下の「起動」）
 ├── .nvmrc                        ← E2E 用の Node.js の版
 ├── README.md、LICENSE
 │
@@ -173,10 +173,14 @@ DOM、IndexedDB、localStorage を使いません。時刻や乱数は引数で�
 
 | モジュール | 責任 |
 | --- | --- |
-| `idb.rs` | IndexedDB の小さな包み（開く・版を上げる・読み書き・1つのトランザクションでまとめて書く）。値は JSON を通して出し入れする（書くときは `serde_json::to_string_pretty` の文字列を JSON.parse する。バックアップの書き出しと同じ書き方にして wasm を小さくするため）。全部を読むときは1つの JSON の文字列にしてから読む（1件ずつだと記録が多いとき遅い） |
-| `repos.rs` | 名前（`kanji-study`・`kanji-study-vocab`）、版、ストアの定義。`attempts`・`sessions`・`draft` の出し入れ、統合、全削除 |
+| `idb.rs` | IndexedDB の小さな包み（読み書き・1つのトランザクションでまとめて書く）。値は JSON を通して出し入れする（書くときは `serde_json::to_string_pretty` の文字列を JSON.parse する。バックアップの書き出しと同じ書き方にして wasm を小さくするため）。全部を読むときは、いくつかのストアを1つのトランザクションで同時に読み、ストアごとに1つの JSON の文字列にしてから1回で読む（1件ずつだと記録が多いとき遅い。読めない記録があるときだけ1件ずつ読んで飛ばす） |
+| `repos.rs` | 名前（`kanji-study`・`kanji-study-vocab`）。`attempts`・`sessions`・`draft` の出し入れ、統合、全削除。データベースを開くのと版・ストアを作るのは `index.html` の `__kakitoriDb.open`（下の「起動」） |
 
 localStorage の読み書きは `dom.rs`（読めない・保存できないときも例外を出さずに動かす）。
+
+**起動**: `index.html` の小さなスクリプトが、wasm を読み込むあいだに次を始める（wasm が届いてからだと、遅い回線でそのぶん待つ）。どれも Rust の側が1回だけ使い、ないときや失敗したときは Rust の側で取り直す。
+- `/data/questions.json`・`/data/tests.json`（英単語の画面で開いたときは `/data/vocab.json` も）の取得（`window.__kakitoriData`、`state/data.rs` が使う）
+- 記録のデータベースを開き（版 1 の形を作るのもここ）、`attempts`・`sessions` を読む（`window.__kakitoriDb`、`storage/repos.rs` が使う）
 
 **IndexedDB のストア**（漢字・英単語とも同じ3つ。前の版と同じ）
 
@@ -198,7 +202,7 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 | `kanji.rs`・`vocab.rs` | 問題データ（単語）を取得して検査し、保持する。選んだテスト・範囲。解答記録と、そこから計算する復習・統計。英単語の4択とカードの回（1問答えるたびに記録） |
 | `quiz.rs` | 手書きで答える回（漢字・英単語の書くテスト・紙の小テスト）。`quiz` の状態、手書きの自動保存、起動時の再開・破棄、確定 |
 | `launcher.rs` | 新しい回を始める。途中の回があれば破棄してよいかを聞く |
-| `data.rs` | `/data/` の読み込み（ログイン切れの 401 ならログイン画面へ）、テストの一覧 |
+| `data.rs` | `/data/` の読み込み（ログイン切れの 401 ならログイン画面へ。`index.html` が先に取り始めたものがあればそれを使う）、テストの一覧。データとテストの一覧は同時に取る |
 | `export.rs` | JSONの書き出し（共有シートかダウンロード）と読み込み |
 | `settings.rs` | 端末の設定（localStorage の `kanji-study:` で始まる名前） |
 | `pwa.rs`・`speech.rs` | 更新の知らせ、読み上げ |
@@ -270,7 +274,7 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 
 ### 5.5 データ形式を変えるとき
 
-- IndexedDB の形を変える: `storage/repos.rs` の版を上げ、古い版からの変換を書き、変換のテストを足す。
+- IndexedDB の形を変える: `index.html` の `__kakitoriDb.open` の版を上げ、古い版からの変換を書き、変換のテストを足す。
 - バックアップJSONの形を変える: `schemaVersion` を上げ、`core/src/backup.rs` に変換を足す。古い形のファイルをいつでも読み込めることをテストで確認する。
 - 問題データ: IDは変えない（仕様書 9.3）。`kakitori-build validate` でIDの重複、回の番号がテストをまたいで重ならないこと、`yomi` が `furu` にちょうど1回出ることなどを検査する。
 
