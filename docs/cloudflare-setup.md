@@ -22,7 +22,7 @@ Rust・Leptos 版（`taitan291/kakitori-rust`）を Cloudflare Pages で動か�
    - ビルドコマンド: `bash scripts/cloudflare-build.sh`
    - ビルド出力ディレクトリ: `dist`
    - 本番ブランチ: `main`
-   - Cloudflare のビルド環境には Rust がないので、スクリプトが rustup と Trunk を入れてから `scripts/build-release.sh`（`trunk build --release` に wasm を小さくする設定を足したもの）でビルドします（初回は数分かかります）。
+   - Cloudflare のビルド環境には Rust がないので、スクリプトが rustup と Trunk を入れてから `scripts/build-release.sh`（`trunk build --release` に wasm を小さくする設定を足したもの）でビルドします。Cloudflare は Rust のキャッシュを残さないので、毎回 Rust を入れて全部コンパイルします。Cloudflare と同じ Ubuntu 22.04 の空の環境（4 CPU）で試すと約4分でした（Cloudflare のビルドの上限は20分）。
    - 「デプロイコマンド」の欄が出たら、それは Workers の画面です（上の注意を参照）
 
 ログインの判断は Rust（`crates/auth`）を WebAssembly にしたもので、ビルドが `functions/lib/kakitori_auth.wasm` に置きます。Pages Functions（`functions/_middleware.js`）がそれを読み込むので、Functions の設定は要りません。

@@ -5,7 +5,7 @@
 ## 残っていること
 
 - [ ] 2026-12-09 前の版の単体テスト（Vitest。復習・統計・JSON の統合・出題の状態遷移・保存など）のうち、Rust に移したのは一部だけ。動きは E2E（前の版のテストをそのまま使う、168件）と `tests/parity.rs`（前の版との比較）で確かめている。`kakitori-core` の各モジュールに単体テストを足していく
-- [ ] 2026-12-09 Cloudflare のビルド環境は毎回 rustup・Trunk を入れて全部コンパイルする（`scripts/cloudflare-build.sh`）。遅ければ、GitHub Actions でビルドして `wrangler pages deploy` する形を考える
+- [ ] 2026-12-09 Cloudflare のビルド環境は毎回 rustup・Trunk を入れて全部コンパイルする（`scripts/cloudflare-build.sh`）。2026-12-15 に Ubuntu 22.04 の空の環境（4 CPU）で測ると約4分（上限20分）。遅ければ、GitHub Actions でビルドして `wrangler pages deploy` する形を考える
 - [ ] 2026-12-09 flake.lock はまだない（このリポジトリを作った環境から GitHub の flake を取れなかった）。最初に `nix develop` したときにできるので、コミットする
 - [ ] 2026-12-09 `view!` の中は rustfmt が整形しない。leptosfmt を treefmt に足すか決める
 - [ ] 2026-12-10 漢字の一覧のカードの並びは、速さのため HTML の文字列で作り、開く・隠す・復習の表示は DOM を直接直している（`screens/kanji/list.rs` の `CardDom`）。カードの見た目を変えるときは、`card_html`・`detail_html`・`CardDom::update` をそろえて直す（E2E と、開く・隠すの状態の画面で確かめる）
