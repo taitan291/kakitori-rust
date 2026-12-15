@@ -1,11 +1,13 @@
 # kakitori 設計書（設計・実装計画書）
 
-最終更新: 2026-12-09（Rust・Leptos に移した）
+最終更新: 2026-12-15（画面を Leptos から web-sys で直接つくる形に書き直した）
 仕様: [spec.md](./spec.md)
 
 この文書は、仕様書をどう作っているかをまとめたものです。**技術の選択、ファイル構成、モジュール構成、開発の進め方**を書きます。コードのコメントの「設計計画書 4.2」などは、この文書の章の番号を指します（番号は前の版から変えていません）。
 
 2026-12-09 に、Vite＋Svelte の前の版（`taitan291/kakitori`）を Rust ＋ Leptos に移しました（ユーザー指示）。画面・動き・保存の形・ログインは前の版と同じで、前の版の E2E（Playwright）をそのまま通しています。前の版の作業の記録は、前のリポジトリの git の履歴と PR を見てください。
+
+2026-12-15 に、画面を Leptos から、web-sys で DOM を直接つくる自前の小さな仕組み（`view.rs`・`reactive.rs`）に書き直しました（ユーザー指示。最初に読む wasm を小さくして、初回の表示を前の版に近づけるため）。画面の DOM と見た目は Leptos の版と同じで、E2E もそのまま通しています。
 
 ---
 
@@ -13,7 +15,7 @@
 
 1. **画面とロジックを分ける。** 復習の計算、統計の集計、JSONの統合、出題の選び方、紙面の配置などは、画面にもブラウザにも依存しない Rust（`crates/core`）として書く。手元で `cargo test` でき、画面を作り直してもロジックはそのまま使える。
 2. **保存するのは生データだけ。** 解答記録 `attempts` と回の記録 `sessions` だけを保存し、統計・復習リスト・苦手な漢字は毎回そこから計算する（仕様書 5.1、6.4）。
-3. **依存の向きを一方通行にする。** 「画面 → 状態 → ロジック」「保存 → ロジックの型」の向きだけを許す。`kakitori-core` は Leptos も web-sys も知らない（クレートを分けて、コンパイラーに守らせる）。
+3. **依存の向きを一方通行にする。** 「画面 → 状態 → ロジック」「保存 → ロジックの型」の向きだけを許す。`kakitori-core` は画面の仕組みも web-sys も知らない（クレートを分けて、コンパイラーに守らせる）。
 4. **漢字と英単語は同じ作りにする。** 画面は `screens/kanji/` と `screens/vocab/`、状態は `state/kanji.rs` と `state/vocab.rs`、計算は `core/src/kanji/` と `core/src/vocab/` に分け、両方で使う部品は `components/` に置く。
 5. **前の版と同じ結果にする。** 浮動小数の計算の順番、乱数の使い方、文字の正規化（NFKC）、日付の扱いを前の版の JavaScript に合わせる。`crates/core/tests/parity.rs` で前の版の関数の出力と比べる。
 6. **リファクタは「振る舞いを変えない変更」として別に行う。** 機能追加と混ぜない（第5章）。
@@ -22,13 +24,13 @@
 
 ## 2. 技術の選択
 
-仕様書で決まっているもの: Tailwind CSS、flake.nix（flake-parts、treefmt、pre-commit フック）、Cloudflare Pages＋Pages Functions。2026-12-09 から Rust ＋ Leptos（仕様書 10.2）。
+仕様書で決まっているもの: Tailwind CSS、flake.nix（flake-parts、treefmt、pre-commit フック）、Cloudflare Pages＋Pages Functions。2026-12-09 から Rust（仕様書 10.2。画面は 2026-12-15 から Leptos を使わない）。
 
 | 項目 | 選択 | 理由・前の版との違い |
 | --- | --- | --- |
 | 言語 | Rust（edition 2024、`rust-toolchain.toml` の stable） | データ形式（解答記録、バックアップJSON）の取り違えを型で防ぐ |
-| 画面 | Leptos 0.8（CSR。WebAssembly にしてブラウザで動かす） | 前の版は Svelte 5。signal で状態を持つ（`reactive.rs` の `Rw`・`Mm`。Leptos の `RwSignal`・`Memo` に値の型を消して入れたもので、使い方は同じ） |
-| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。wasm32 では Leptos の `erase_components` を使う（`.cargo/config.toml`。部品の型を消して、型ごとに同じコードが増えないようにする）。状態は `RwSignal`・`Memo`・`Effect` を直接使わず `reactive.rs` の `Rw`・`memo`（`Mm`）・`effect` で作る（値と関数を箱に入れて、Leptos の中身のコードが値の型ごとに増えないようにする）。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない）。そのとき Cargo のプロファイルは `wasm-release`（`release` と同じで、作り直す標準ライブラリだけ `opt-level = 3`。大きさ優先のままだと記録が多いときの統計が遅い端末で約1割遅くなる）。さらに画面の wasm を2つに分ける（下の「起動」） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
+| 画面 | 自前の小さな仕組み（WebAssembly。`view.rs` が web-sys で DOM を直接つくり、`reactive.rs` が状態を持つ） | 前の版は Svelte 5、2026-12-09〜15 は Leptos 0.8。状態は `reactive.rs` の `Rw`（読み書きできる値）・`memo`（`Mm`、計算した値）・`effect`・`StoredValue`・`Owner`（片付け）。使い方は Leptos の `RwSignal`・`Memo`・`Effect` と同じだが、effect はその場で（同期して）動く。部品は関数で、`el("div").class(…).child(…)` のように組み、値で変わる所は `dyn_text`・`dyn_class`・`dyn_view`・`show` などにする。部品の引数は `Signal`（値を返す関数）・`Callback` |
+| ビルド | Trunk（`Trunk.toml`）。Tailwind CSS v4 も Trunk が動かし、wasm は wasm-opt で小さくする。本番では JS・CSS・HTML も縮める（`minify`）。`reactive.rs` は値と関数を箱に入れて持ち、値の型ごとにコードが増えないようにしている。本番のビルド（`scripts/build-release.sh`）は標準ライブラリを panic の説明なしの形で作り直す（build-std。Rust の試験中の機能なので `RUSTC_BOOTSTRAP=1`。フックの `kakitori-build` と `crates/auth` には使わない）。そのとき Cargo のプロファイルは `wasm-release`（`release` と同じで、作り直す標準ライブラリだけ `opt-level = 3`。大きさ優先のままだと記録が多いときの統計が遅い端末で約1割遅くなる）。さらに画面の wasm を2つに分ける（下の「起動」） | 前の版は Vite。問題データ・ログイン・フォント・sw.js は Trunk のフックで `kakitori-build` を動かす |
 | 画面の切り替え | 自前の小さなハッシュルーター（`#/kanji`、`#/en/list` など。`state/router.rs`） | 前の版と同じ。同じ画面への移動では画面を作り直さない |
 | IndexedDB | 自前の小さな包み（`storage/idb.rs`、web-sys） | 前の版は `idb` ライブラリ。名前・版・ストアは同じ |
 | 手書きの線 | perfect-freehand（MIT）の getStroke を Rust に移したもの（`core/src/freehand.rs`） | 計算の順番も元の v1.2.2 と同じで、同じ線になる |
@@ -62,7 +64,7 @@ kakitori-rust/                    ← GitHubリポジトリ（公開）
 │   │   │   ├── kanji/            ← 問題データ・範囲・一覧・練習・統計
 │   │   │   └── vocab/            ← 単語・モード・小テストの問題・紙面・意味・記録・統計
 │   │   └── tests/parity.rs       ← 前の版と同じ結果になるか
-│   ├── app/                      ← kakitori-app: 画面（Leptos）
+│   ├── app/                      ← kakitori-app: 画面（web-sys。view.rs・reactive.rs）
 │   │   ├── src/
 │   │   │   ├── main.rs
 │   │   │   ├── dom.rs            ← window・localStorage・タイマー・ダウンロードなど
@@ -183,7 +185,7 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 - 記録のデータベースを開き（版 1 の形を作るのもここ）、`attempts`・`sessions` を読む（`window.__kakitoriDb`、`storage/repos.rs` が使う）
 
 **画面の wasm を分ける**: 本番のビルドでは、最初に読む wasm にトップと漢字のホームだけを入れ、英単語のホーム（`kakitori-split-vhome-<指紋>.wasm`）と、ほかの画面（出題・採点・結果・一覧・統計・設定など。`kakitori-split-rest-<指紋>.wasm`）は別の wasm にする。2つに共通のコードは `kakitori-chunk-<番号>-<指紋>.wasm`。最初に読む量が約3分の1になり、遅い回線の初回の起動が速くなる。
-- 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split`（Leptos が使う `wasm_split_helpers`）で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。トップ以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen`・`vocab::home` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう。`vocab::screen` は英単語のホームを出さない）
+- 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split_helpers` の `wasm_split` で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。トップ以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen`・`vocab::home` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう。`vocab::screen` は英単語のホームを出さない）
 - 開いた画面が分けた wasm にあれば、起動のときにデータと同時に読みはじめる。英単語の画面（`#/en…`）で開いたときは、index.html が英単語のホームの wasm を最初から取りはじめる（ビルドが足す小さなスクリプト）
 - 最初の画面を出したら、ページを読み終えたあと（load イベント）で残りを全部読んでおく。まだ届いていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。読めなかったときは「画面を開けませんでした」と再読み込みのボタン
 - ビルドは `scripts/build-release.sh` が `--cfg kakitori_split`・`-Clink-args=--emit-relocs`・`KAKITORI_SPLIT=1` を付け、Trunk の post_build で `crates/build/src/split.rs` が分ける（`wasm_split_cli_support` で分け、Trunk と同じ版の wasm-bindgen・wasm-opt にかけ、Trunk の js・wasm と入れかえて index.html の参照と integrity を書きかえる）。共通のコードは最初の wasm に寄せない（`CostModel::DisableMerging`）
@@ -242,7 +244,7 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 
 ### 4.3 境界の守り方
 
-- `kakitori-core` は Leptos・web-sys に依存しない（ブラウザの関数は `platform.rs` の中だけで、wasm のときだけ `js-sys` を使う）。依存の向きはクレートの分け方でコンパイラーが守る。
+- `kakitori-core` は画面の仕組み・web-sys に依存しない（ブラウザの関数は `platform.rs` の中だけで、wasm のときだけ `js-sys` を使う）。依存の向きはクレートの分け方でコンパイラーが守る。
 - `kakitori-core` の計算は `cargo test` で確かめ、前の版と同じ結果になるかを `tests/parity.rs` で比べる。画面は E2E（`e2e/`）で確かめる。
 
 ---

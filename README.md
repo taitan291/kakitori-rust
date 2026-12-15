@@ -4,7 +4,7 @@
 例文の太字の読みを見て漢字を手書きし、正しい漢字と見比べて○×で自己採点します。間違えた問題は復習リストに入り、統計で苦手な漢字がわかります。
 トップで「漢字」か「英単語」を選びます。英単語（COCET英単語）は、いつもの小テストと同じ紙面に手書きする「小テスト」、A・B・C の4択の「テスト」、カード・4択・A・B・C を書く（手書きかキーボード）「練習」があります（仕様書 13章）。
 
-- **Rust ＋ [Leptos](https://leptos.dev/)（WebAssembly）＋ Tailwind CSS** の静的サイト。Cloudflare Pages で配信し、Pages Functions で簡単なログインをかけています（ログインの判断も Rust）。
+- **Rust（WebAssembly。画面は web-sys で DOM を直接つくる）＋ Tailwind CSS** の静的サイト。Cloudflare Pages で配信し、Pages Functions で簡単なログインをかけています（ログインの判断も Rust）。
 - 2026-12-09 に Vite＋Svelte の前の版（`taitan291/kakitori`）から移しました。画面・動き・保存の形・ログインは前の版と同じで、前の版の画面のテスト（Playwright）をそのまま通しています。
 - 解答の記録はその端末のブラウザ（IndexedDB）にだけ保存します。サーバーには何も送りません。PWA としてオフラインでも動きます。
 
@@ -101,7 +101,7 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 | クレート・フォルダー | 役割                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | `crates/core`        | 画面にもブラウザにも依存しない計算（復習、統計、統合、出題、紙面、PDF など）                   |
-| `crates/app`         | 画面（Leptos）。`screens/`・`components/` → `state/` → `storage/`・`handwriting/` の順に依存   |
+| `crates/app`         | 画面（web-sys。`view.rs`・`reactive.rs`）。`screens/`・`components/` → `state/` → `storage/`・`handwriting/` の順に依存   |
 | `crates/build`       | ビルドの道具（問題データの取得と検査、フォントを使う文字だけに減らす、sw.js、ログインの wasm、画面の wasm を分ける） |
 | `crates/auth`        | ログインの判断（WebAssembly にして `functions/` から呼ぶ）                                     |
 | `functions/`         | Cloudflare Pages Functions（要求を読んで答えるだけ）                                           |
@@ -118,4 +118,4 @@ wrangler pages dev dist --port 8788     # http://localhost:8788
 - 手書きの線の輪郭: [perfect-freehand](https://github.com/steveruizok/perfect-freehand)（MIT, Copyright (c) 2021 Stephen Ruiz）を Rust に移したもの
 - フォントを減らす: [HarfBuzz](https://github.com/harfbuzz/harfbuzz)（Old MIT）の hb-subset（[harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) の WebAssembly をビルドのときに使う。サイトには入らない）
 - 英単語の発音記号（`kakitori-data` の `coset.csv` の `ipa` 列）: [ipa-dict](https://github.com/open-dict-data/ipa-dict) の `en_US` をもとに作成。MIT License, Copyright (c) 2016 dohliam
-- そのほかの Rust のクレート（Leptos、wasm-bindgen、serde など）: それぞれのライセンス（MIT、Apache-2.0 など）
+- そのほかの Rust のクレート（wasm-bindgen、web-sys、serde など）: それぞれのライセンス（MIT、Apache-2.0 など）

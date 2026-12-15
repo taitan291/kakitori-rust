@@ -1,5 +1,5 @@
 {
-  description = "kakitori（漢字と英単語の書き取り練習。Rust・Leptos 版）";
+  description = "kakitori（漢字と英単語の書き取り練習。Rust 版）";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

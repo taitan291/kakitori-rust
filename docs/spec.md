@@ -1,6 +1,6 @@
 # kakitori 仕様書
 
-最終更新: 2026-12-09（Rust・Leptos に移した）
+最終更新: 2026-12-15（画面を Leptos なしに書き直した）
 状態: 実装済み（`main` の実装に合わせてある）
 
 この文書は、漢字と英単語の書き取りを手書きで練習するための静的Webサイトの仕様をまとめたものです。仕様の正はこの文書です。動きを変えるときは、コードと一緒にこの文書も直します。
@@ -535,7 +535,8 @@ kakitori-data/
 
 **決定: Rust ＋ Leptos（CSR）を使う**（2026-12-09 ユーザー指示。それまでは Vite＋Svelte。リポジトリは `taitan291/kakitori` から `taitan291/kakitori-rust` に移した）。
 
-- 画面は Leptos 0.8 で、WebAssembly にしてブラウザで動かす。ビルドは Trunk（Tailwind CSS も Trunk が動かす）。
+- 画面は WebAssembly にしてブラウザで動かす。ビルドは Trunk（Tailwind CSS も Trunk が動かす）。
+- 2026-12-15: 画面は Leptos 0.8 をやめ、web-sys で DOM を直接つくる自前の小さな仕組みに書き直した（ユーザー指示。最初に読む wasm を小さくし、初回の表示を速くするため）。画面の DOM・見た目・動きは同じ。
 - 画面に依存しない計算（復習・統計・出題・採点・JSON の統合・紙面の配置・PDF）は `kakitori-core` にまとめ、手元で `cargo test` できる。
 - 前の版で使っていた JavaScript のライブラリは、Rust の代わりのものか自作にした（例: perfect-freehand・idb・pdf の作成・Workbox は自作、フォントを減らす subset-font は HarfBuzz の WebAssembly を Rust から動かす）。表は [design-plan.md](design-plan.md) 第2章。
 - 保存の形（IndexedDB・localStorage・JSON の書き出し）とログインの Cookie は前の版と同じなので、記録とログインはそのまま引き継がれる。
