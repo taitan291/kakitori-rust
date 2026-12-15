@@ -345,6 +345,8 @@ pub fn many(vs: impl IntoIterator<Item = View>) -> View {
 /// body の中に出す
 pub fn mount_to_body(v: View) {
     if let Some(body) = document().body() {
+        // index.html が wasm を待たずに出したトップ（と、それを出すための template・script）を消してから作る
+        body.set_text_content(None);
         v.insert(&body, None);
     }
 }

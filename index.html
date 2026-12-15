@@ -86,5 +86,17 @@
     <link data-trunk rel="copy-file" href="public/robots.txt" />
     <link data-trunk rel="copy-file" href="public/manifest.webmanifest" />
   </head>
-  <body></body>
+  <body>
+    <!--
+      トップ（#/）で開いたときは、wasm を待たずにトップの画面を出す（遅い回線でも HTML と CSS が届けば見える）。
+      中身は screens/top.rs が作るものと同じ（e2e/tests/prerender.spec.ts で確かめる。トップを変えたらここも直す）。
+      wasm が動き出したら main.rs が body を空にして作り直す（同じ形なので見た目は変わらない）
+    -->
+    <template id="top-prerender"><div class="mx-auto max-w-2xl space-y-6 p-4 pt-[max(1rem,env(safe-area-inset-top))]"><header class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"><h1 class="font-bold text-2xl">書き取りの勉強</h1></div><a href="#/settings" class="inline-flex size-11 items-center justify-center rounded-lg text-stone-600" aria-label="設定" title="設定"><span class="inline-flex shrink-0 size-7 [&amp;&gt;svg]:size-full"><svg fill="currentColor" aria-hidden="true" viewBox="0 -960 960 960"><path d="M421-80q-14 0-25-9t-13-23l-15-94q-19-7-40-19t-37-25l-86 40q-14 6-28 1.5T155-226L97-330q-8-13-4.5-27t15.5-23l80-59q-2-9-2.5-20.5T185-480t.5-20.5T188-521l-80-59q-12-9-15.5-23t4.5-27l58-104q8-13 22-17.5t28 1.5l86 40q16-13 37-25t40-18l15-95q2-14 13-23t25-9h118q14 0 25 9t13 23l15 94q19 7 40.5 18.5T669-710l86-40q14-6 27.5-1.5T804-734l59 104q8 13 4.5 27.5T852-580l-80 57q2 10 2.5 21.5t.5 21.5-.5 21-2.5 21l80 58q12 8 15.5 22.5T863-330l-58 104q-8 13-22 17.5t-28-1.5l-86-40q-16 13-36.5 25.5T592-206l-15 94q-2 14-13 23t-25 9zm15-60h88l14-112q33-8 62.5-25t53.5-41l106 46 40-72-94-69q4-17 6.5-33.5T715-480t-2-33.5-7-33.5l94-69-40-72-106 46q-23-26-52-43.5T538-708l-14-112h-88l-14 112q-34 7-63.5 24T306-642l-106-46-40 72 94 69q-4 17-6.5 33.5T245-480t2.5 33.5T254-413l-94 69 40 72 106-46q24 24 53.5 41t62.5 25zm44-210q54 0 92-38t38-92-38-92-92-38-92 38-38 92 38 92 92 38m0-130"></path></svg>
+</span></a></header><nav class="grid gap-4 sm:grid-cols-2" aria-label="勉強するもの"><a href="#/kanji" class="flex min-h-40 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-stone-900 bg-white p-6 shadow-[4px_4px_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"><span class="font-serif text-6xl font-bold" aria-hidden="true">漢</span><span class="text-2xl font-bold">漢字</span><span class="text-sm text-stone-500">国語の漢字の書き取り</span></a><a href="#/en" class="flex min-h-40 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-stone-900 bg-white p-6 shadow-[4px_4px_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"><span class="text-6xl font-bold" aria-hidden="true">Aa</span><span class="text-2xl font-bold">英単語</span><span class="text-sm text-stone-500">COCET英単語のテストと練習</span></a></nav></div></template>
+    <script>
+      if (/^#?\/*(\?|$)/.test(location.hash))
+        document.body.append(document.getElementById("top-prerender").content);
+    </script>
+  </body>
 </html>

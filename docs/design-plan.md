@@ -183,9 +183,12 @@ localStorage の読み書きは `dom.rs`（読めない・保存できないと�
 **起動**: `index.html` の小さなスクリプトが、wasm を読み込むあいだに次を始める（wasm が届いてからだと、遅い回線でそのぶん待つ）。どれも Rust の側が1回だけ使い、ないときや失敗したときは Rust の側で取り直す。
 - `/data/questions.json`・`/data/tests.json`（英単語の画面で開いたときは `/data/vocab.json` も）の取得（`window.__kakitoriData`、`state/data.rs` が使う）
 - 記録のデータベースを開き（版 1 の形を作るのもここ）、`attempts`・`sessions` を読む（`window.__kakitoriDb`、`storage/repos.rs` が使う）
+- トップ（`#/`）で開いたときは、トップの画面を HTML のまま出す（`<template id="top-prerender">`。遅い回線でも HTML と CSS が届けば見える）。wasm が動き出したら `view::mount_to_body` が body を空にして作り直す。中身は `screens/top.rs` が作るものと同じにしておく（`e2e/tests/prerender.spec.ts` が比べる。トップを変えたら index.html も直す）
 
 **画面の wasm を分ける**: 本番のビルドでは、最初に読む wasm にトップと漢字のホームだけを入れ、英単語のホーム（`kakitori-split-vhome-<指紋>.wasm`）と、ほかの画面（出題・採点・結果・一覧・統計・設定など。`kakitori-split-rest-<指紋>.wasm`）は別の wasm にする。2つに共通のコードは `kakitori-chunk-<番号>-<指紋>.wasm`。最初に読む量が約3分の1になり、遅い回線の初回の起動が速くなる。
 - 分け目は `screens/split.rs`。`--cfg kakitori_split` のとき `wasm_split_helpers` の `wasm_split` で分け目を作り、分けないビルド（`trunk serve`・`trunk build`）ではその場で作る。トップ以外の画面を出すところは `split::screen` を通す（`kanji::screen`・`vocab::screen`・`vocab::home` を最初の wasm から直接呼ぶと、分けたほうの画面が最初の wasm に戻ってしまう。`vocab::screen` は英単語のホームを出さない）
+- 最初の wasm から使うものでも、英単語でしか使わない処理は分けたほうに置く: 英単語のデータと記録を読む処理（`vocab::load`、vhome の `split::vocab_load`）、ホームから始める処理（紙面づくりなど。`vocab::start::start_from_home`、rest の `split::vocab_start`）。アイコンは名前ごとの定数（`IconName`）で、使う画面の wasm にだけ入る。タブを隠すときの保存（`state/quiz.rs`）と読み上げの準備（`state/speech.rs`）は、最初に要るときに登録する
+- 分けた関数は関数ごとに読み込みの状態を持つ。画面の「読み込み済み」は画面を作る関数（`preload_vhome`・`preload_rest`）で立てる（ほかの分けた関数を先に呼んでも、画面の関数はまだ読めていない）
 - 開いた画面が分けた wasm にあれば、起動のときにデータと同時に読みはじめる。英単語の画面（`#/en…`）で開いたときは、index.html が英単語のホームの wasm を最初から取りはじめる（ビルドが足す小さなスクリプト）
 - 最初の画面を出したら、ページを読み終えたあと（load イベント）で残りを全部読んでおく。まだ届いていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。読めなかったときは「画面を開けませんでした」と再読み込みのボタン
 - ビルドは `scripts/build-release.sh` が `--cfg kakitori_split`・`-Clink-args=--emit-relocs`・`KAKITORI_SPLIT=1` を付け、Trunk の post_build で `crates/build/src/split.rs` が分ける（`wasm_split_cli_support` で分け、Trunk と同じ版の wasm-bindgen・wasm-opt にかけ、Trunk の js・wasm と入れかえて index.html の参照と integrity を書きかえる）。共通のコードは最初の wasm に寄せない（`CostModel::DisableMerging`）
