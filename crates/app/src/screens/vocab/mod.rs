@@ -9,11 +9,14 @@ mod parts;
 mod result;
 mod sheet;
 mod sheet_screen;
-mod start;
+pub mod start;
 mod stats;
 mod study;
 
-use crate::state::router::Route;
+use crate::reactive::Rw;
+use crate::state::quiz::vocab_quiz;
+use crate::state::router::{self, Route};
+use crate::state::vocab::{vocab_history, words};
 use crate::view::View;
 
 /// 英単語の画面を選ぶ
@@ -34,4 +37,23 @@ pub fn screen(r: Route) -> View {
 /// 英単語のホーム（ほかの画面とは別の wasm に入れる。screens/split.rs）
 pub fn home() -> View {
     home::home_screen()
+}
+
+/// 英単語のデータと記録を読む（英単語の画面を開いたとき1回だけ。screens/split.rs の vocab_load から）。
+/// 途中の書き取りがあれば、英単語のホームで「再開 / 破棄」を聞く
+pub async fn load(error: Rw<String>) {
+    let (h, p, ()) = futures::join!(
+        vocab_history().load(),
+        vocab_quiz().check_pending(),
+        words().load()
+    );
+    if let Err(e) = h.and(p) {
+        error.set(e);
+        return;
+    }
+    if vocab_quiz().pending.with_untracked(Option::is_some)
+        && router::current_untracked() != Route::En
+    {
+        router::go(Route::En, true);
+    }
 }

@@ -111,8 +111,13 @@ global!(
     }
 );
 
-/// タブを閉じる・隠すときに保存しておく（main で1回だけ呼ぶ）
-pub fn listen_visibility() {
+/// タブを閉じる・隠すときに保存しておく。最初に保存するとき（回を始めた・答えを書いたなど）に1回だけ登録する。
+/// それまでは保存する変更がないので、起動のときに登録しなくてよい（保存の処理を最初に読む wasm に入れないため）
+fn listen_visibility() {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if DONE.with(|d| d.replace(true)) {
+        return;
+    }
     let f = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(|| {
         if crate::dom::document().visibility_state() == web_sys::VisibilityState::Hidden {
             super::spawn(kanji_quiz().save_now());
@@ -592,6 +597,7 @@ impl HwQuiz {
     }
 
     pub fn schedule_save(self) {
+        listen_visibility();
         self.cancel_timer();
         let id = set_timeout(SAVE_DELAY_MS, move || super::spawn(self.save_now()));
         self.timer.set_value(Some(id));
@@ -630,6 +636,7 @@ impl HwQuiz {
     }
 
     pub async fn save_now(self) {
+        listen_visibility();
         self.cancel_timer();
         if self
             .quiz

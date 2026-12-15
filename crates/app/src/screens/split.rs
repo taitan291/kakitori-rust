@@ -80,6 +80,7 @@ mod imp {
     use wasm_split_helpers::SplitLoaderError;
 
     use super::Kind;
+    use crate::reactive::Rw;
     use crate::state::router::Route;
     use crate::view::View;
 
@@ -101,6 +102,28 @@ mod imp {
     )]
     fn rest(r: Route) -> Result<View, SplitLoaderError> {
         Ok(super::build(r))
+    }
+
+    #[wasm_split_helpers::wasm_split(rest, wasm_split_path = ::wasm_split_helpers, fallible)]
+    fn vocab_start(a: super::vocab::start::HomeStart) -> Result<(), SplitLoaderError> {
+        super::vocab::start::start_from_home(a);
+        Ok(())
+    }
+
+    #[wasm_split_helpers::wasm_split(vhome, wasm_split_path = ::wasm_split_helpers, fallible)]
+    fn vocab_load(error: Rw<String>) -> Result<(), SplitLoaderError> {
+        crate::state::spawn(super::vocab::load(error));
+        Ok(())
+    }
+
+    /// 英単語のデータと記録を読みはじめる（英単語のホームの wasm を読んでから）
+    pub async fn load_vocab(error: Rw<String>) -> bool {
+        vocab_load(error).await.is_ok()
+    }
+
+    /// 英単語のホームで選んだモードを始める（ほかの画面の wasm を読んでから）
+    pub async fn start_vocab(a: super::vocab::start::HomeStart) -> bool {
+        vocab_start(a).await.is_ok()
     }
 
     /// 読み込み済みなら、その場で作る（読み込み済みのときは待たずに終わる）
@@ -141,6 +164,16 @@ mod imp {
     pub async fn load(_: Kind) -> bool {
         true
     }
+
+    pub async fn start_vocab(a: super::vocab::start::HomeStart) -> bool {
+        super::vocab::start::start_from_home(a);
+        true
+    }
+
+    pub async fn load_vocab(error: crate::reactive::Rw<String>) -> bool {
+        crate::state::spawn(super::vocab::load(error));
+        true
+    }
 }
 
 /// 分けた wasm の1つを読む（読み込み中・読み込み済みなら何もしない）。読めなかったときは、次に開いたときに読み直す
@@ -172,6 +205,29 @@ pub fn start(r: Route) {
 pub fn prefetch() {
     load(Kind::VocabHome);
     load(Kind::Rest);
+}
+
+/// 英単語のデータと記録を読みはじめる。読む処理は英単語のホームの wasm にある（最初に読む wasm を小さくする）
+pub fn vocab_load(error: Rw<String>) {
+    // 分けた関数は関数ごとに読み込みの状態を持つので、画面を作る関数のほうも読んでおく（loaded はそちらで立てる）
+    load(Kind::VocabHome);
+    crate::state::spawn(async move {
+        if !imp::load_vocab(error).await {
+            error.set("画面のプログラムを読み込めませんでした".into());
+        }
+    });
+}
+
+/// 英単語のホームで選んだモードを始める。紙面を作って始めるところは、ほかの画面と同じ wasm にある
+pub fn vocab_start(a: vocab::start::HomeStart) {
+    load(Kind::Rest);
+    crate::state::spawn(async move {
+        if !imp::start_vocab(a).await {
+            rest()
+                .error
+                .set("画面のプログラムを読み込めませんでした".into());
+        }
+    });
 }
 
 /// 画面を作る（トップ以外）

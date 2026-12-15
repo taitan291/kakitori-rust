@@ -10,10 +10,13 @@ use kakitori_core::vocab::paper::{EXAM_SIZE, VocabPaper, build_paper};
 use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::words::{Word, blank_info};
 
-use super::sheet::make_sheet;
+use kakitori_core::test_index::{TestPicks, picks_label};
+
+use super::sheet::{make_sheet, range_subtitle};
 use crate::state::launcher::launcher;
+use crate::state::router::{Route, go};
 use crate::state::spawn;
-use crate::state::vocab::words;
+use crate::state::vocab::{study, words};
 
 /// 出題の対象になる単語（範囲・復習リスト・例文の有無で絞る）
 pub fn candidate_words(words: &[Word], mode: VocabMode, review: Option<&ReviewList>) -> Vec<Word> {
@@ -89,5 +92,53 @@ pub fn start_exam(ws: &[Word], range_words: &[Word], label: String, review: bool
     spawn(async move {
         let sheet = make_sheet(&paper, &label).await;
         launcher().launch_vocab(paper, range, review, Some(sheet));
+    });
+}
+
+/// 英単語のホームで選んだモードを始める（candidate_words で絞った list が空でないとき）
+pub struct HomeStart {
+    pub mode: VocabMode,
+    pub list: Vec<Word>,
+    /// 問題数の設定（0 はすべて）
+    pub count: usize,
+    /// ホームで選んでいる範囲の単語
+    pub range_words: Vec<Word>,
+    pub range: VocabRange,
+    pub review: bool,
+    /// テストを選んでいるとき（紙面の見出しに使う）
+    pub picks: Option<TestPicks>,
+}
+
+/// 英単語のホームから始める（ほかの画面の wasm に入れる。screens/split.rs の vocab_start）
+pub fn start_from_home(a: HomeStart) {
+    let HomeStart {
+        mode,
+        list,
+        count,
+        range_words,
+        range,
+        review,
+        picks,
+    } = a;
+    let Some(tm) = TestMode::of(mode) else {
+        study().start(mode, pick_words(&list, count), range, review);
+        go(Route::EnStudy, false);
+        return;
+    };
+    let w = words();
+    let paper = w
+        .list
+        .with_untracked(|all| make_paper(tm, &list, count, &range_words, all));
+    let subtitle = match picks {
+        Some(p) => w.tests.with_untracked(|t| picks_label(t, &p)),
+        None => range_subtitle(&range),
+    };
+    spawn(async move {
+        let sheet = if tm == TestMode::Exam {
+            Some(make_sheet(&paper, &subtitle).await)
+        } else {
+            None
+        };
+        launcher().launch_vocab(paper, range, review, sheet);
     });
 }

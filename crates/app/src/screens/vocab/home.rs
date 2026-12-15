@@ -8,8 +8,7 @@ use kakitori_core::test_index::{
     toggle_quiz_pick,
 };
 use kakitori_core::vocab::modes::{
-    PRACTICE_MODES, QUIZ_MODES, TEST_MODES, TestMode, VocabMode, WRITE_MODES, mode_info,
-    needs_sentence,
+    PRACTICE_MODES, QUIZ_MODES, TEST_MODES, VocabMode, WRITE_MODES, mode_info, needs_sentence,
 };
 use kakitori_core::vocab::paper::{EXAM_LAYOUT, EXAM_SIZE};
 use kakitori_core::vocab::records::{VocabRange, parse_range_input, sanitize_vocab_range};
@@ -17,18 +16,16 @@ use kakitori_core::vocab::stats::words_summary;
 use kakitori_core::vocab::words::blank_info;
 use wasm_bindgen::JsCast;
 
-use super::sheet::{make_sheet, range_subtitle};
-use super::start::{candidate_words, make_paper, pick_words};
+use super::start::candidate_words;
 use crate::components::quiz::count_picker;
 use crate::components::{
     CARD, Header, IconName, btn, icon, pending_banner, screen_header, update_banner,
 };
-use crate::state::launcher::launcher;
 use crate::state::quiz::vocab_quiz;
-use crate::state::router::{Route, go};
+use crate::state::router::go;
 use crate::state::settings::{settings, update_settings, update_vocab_settings, vocab_settings};
 use crate::state::spawn;
-use crate::state::vocab::{study, vocab_history, words};
+use crate::state::vocab::{vocab_history, words};
 use crate::view::{
     View, dyn_view, el, event_target_checked, event_target_value, many, show_else, untrack,
 };
@@ -240,28 +237,16 @@ pub fn home_screen() -> View {
             );
             return;
         }
-        let count = vs.with_untracked(|s| s.count);
-        if let Some(tm) = TestMode::of(mode) {
-            let paper = w
-                .list
-                .with_untracked(|all| make_paper(tm, &list, count, &ws, all));
-            let subtitle = match picks.get_untracked() {
-                Some(p) => w.tests.with_untracked(|t| picks_label(t, &p)),
-                None => range_subtitle(&r),
-            };
-            spawn(async move {
-                let sheet = if tm == TestMode::Exam {
-                    Some(make_sheet(&paper, &subtitle).await)
-                } else {
-                    None
-                };
-                launcher().launch_vocab(paper, r, review, sheet);
-            });
-        } else {
-            let picked = pick_words(&list, count);
-            study().start(mode, picked, r, review);
-            go(Route::EnStudy, false);
-        }
+        // 紙面を作って始めるところはほかの画面の wasm に入れる（英単語のホームの wasm を小さくする。screens/split.rs）
+        crate::screens::split::vocab_start(super::start::HomeStart {
+            mode,
+            list,
+            count: vs.with_untracked(|s| s.count),
+            range_words: ws,
+            range: r,
+            review,
+            picks: picks.get_untracked(),
+        });
     };
 
     let mode_tile = move |m: VocabMode| -> View {

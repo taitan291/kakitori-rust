@@ -93,8 +93,13 @@ fn load_voice() {
     VOICE.with(|c| *c.borrow_mut() = v);
 }
 
-/// 声の一覧は少し遅れて届くことがあるので、届いたら選び直す（main で1回だけ呼ぶ）
+/// 声の一覧は少し遅れて届くことがあるので、届いたら選び直す。読み上げのボタンを最初に作るときに1回だけ呼ぶ
+/// （読み上げの処理を最初に読む wasm に入れないため）
 pub fn init() {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if DONE.with(|d| d.replace(true)) {
+        return;
+    }
     let Some(s) = synth() else { return };
     load_voice();
     let f = Closure::<dyn FnMut()>::new(load_voice);

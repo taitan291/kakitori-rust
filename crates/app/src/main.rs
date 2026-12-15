@@ -20,8 +20,6 @@ fn main() {
     console_error_panic_hook::set_once();
     state::init_root();
     state::router::listen();
-    state::quiz::listen_visibility();
-    state::speech::init();
     // オフライン用の登録は、前の版と同じくページを読み終えてから（最初の読み込みと取り合わないように）
     dom::after_load(|| state::pwa::pwa().register());
     // 画面はアプリ全体の持ち主の下で作る

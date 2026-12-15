@@ -13,7 +13,7 @@ use crate::reactive::{Rw, StoredValue, effect, memo, untrack};
 use crate::components::{btn, dialog, load_gate};
 use crate::state::kanji::{history, questions};
 use crate::state::launcher::launcher;
-use crate::state::quiz::{kanji_quiz, vocab_quiz};
+use crate::state::quiz::kanji_quiz;
 use crate::state::router::{self, Route, current};
 use crate::state::vocab::{vocab_history, words};
 use crate::state::{LoadStatus, spawn};
@@ -44,35 +44,15 @@ pub fn app() -> View {
             router::go(Route::Home, true);
         }
         spawn(request_persist());
-        // 英単語の記録も読んでおく（JSONの書き出しに入れるため。データ本体は英単語の画面で読む）
-        spawn(async {
-            let _ = vocab_history().load().await;
-        });
     });
 
-    // 英単語のデータと記録は、英単語の画面を開いたときに読み込む
+    // 英単語のデータと記録は、英単語の画面を開いたときに読み込む（読む処理は英単語のホームの wasm にある。screens/split.rs）
     effect(move || {
         if !current().is_vocab() || vocab_started.get_value() {
             return;
         }
         vocab_started.set_value(true);
-        spawn(async move {
-            let (h, p, ()) = futures::join!(
-                vocab_history().load(),
-                vocab_quiz().check_pending(),
-                words().load()
-            );
-            if let Err(e) = h.and(p) {
-                vocab_error.set(e);
-                return;
-            }
-            // 途中の書き取りがあれば、英単語のホームで「再開 / 破棄」を聞く
-            if vocab_quiz().pending.with_untracked(Option::is_some)
-                && router::current_untracked() != Route::En
-            {
-                router::go(Route::En, true);
-            }
-        });
+        split::vocab_load(vocab_error);
     });
 
     let q = questions();

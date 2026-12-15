@@ -27,52 +27,35 @@ pub const BACK_LINK: &str = "inline-flex min-h-11 items-center rounded-lg border
 pub const PRESSED: &str = "border-stone-900 bg-stone-900 text-white";
 
 /// Material Symbols（Rounded, weight 400）の SVG を同梱して使う。外部への通信なしでオフラインでも出る
+/// アイコンの SVG。名前ごとの定数にしておき、使う画面の wasm にだけ入るようにする
+/// （1つの match にまとめると、どこかで1つ使うだけで全部が最初に読む wasm に入る。screens/split.rs）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconName {
-    Pen,
-    Eraser,
-    Undo,
-    Redo,
-    Clear,
-    Hand,
-    ZoomIn,
-    ZoomOut,
-    FitWidth,
-    Pdf,
-    Cards,
-    Translate,
-    Paper,
-    Speak,
-    Close,
-    Prev,
-    Next,
-    DontKnow,
-    Settings,
-}
+pub struct IconName(&'static str);
 
+#[allow(non_upper_case_globals)]
 impl IconName {
+    pub const Pen: IconName = IconName(include_str!("../../icons/stylus.svg"));
+    pub const Eraser: IconName = IconName(include_str!("../../icons/ink_eraser.svg"));
+    pub const Undo: IconName = IconName(include_str!("../../icons/undo.svg"));
+    pub const Redo: IconName = IconName(include_str!("../../icons/redo.svg"));
+    pub const Clear: IconName = IconName(include_str!("../../icons/delete_sweep.svg"));
+    pub const Hand: IconName = IconName(include_str!("../../icons/pan_tool.svg"));
+    pub const ZoomIn: IconName = IconName(include_str!("../../icons/zoom_in.svg"));
+    pub const ZoomOut: IconName = IconName(include_str!("../../icons/zoom_out.svg"));
+    pub const FitWidth: IconName = IconName(include_str!("../../icons/fit_width.svg"));
+    pub const Pdf: IconName = IconName(include_str!("../../icons/picture_as_pdf.svg"));
+    pub const Cards: IconName = IconName(include_str!("../../icons/style.svg"));
+    pub const Translate: IconName = IconName(include_str!("../../icons/translate.svg"));
+    pub const Paper: IconName = IconName(include_str!("../../icons/description.svg"));
+    pub const Speak: IconName = IconName(include_str!("../../icons/volume_up.svg"));
+    pub const Close: IconName = IconName(include_str!("../../icons/close.svg"));
+    pub const Prev: IconName = IconName(include_str!("../../icons/chevron_left.svg"));
+    pub const Next: IconName = IconName(include_str!("../../icons/chevron_right.svg"));
+    pub const DontKnow: IconName = IconName(include_str!("../../icons/question_mark.svg"));
+    pub const Settings: IconName = IconName(include_str!("../../icons/settings.svg"));
+
     pub fn svg(self) -> &'static str {
-        match self {
-            IconName::Pen => include_str!("../../icons/stylus.svg"),
-            IconName::Eraser => include_str!("../../icons/ink_eraser.svg"),
-            IconName::Undo => include_str!("../../icons/undo.svg"),
-            IconName::Redo => include_str!("../../icons/redo.svg"),
-            IconName::Clear => include_str!("../../icons/delete_sweep.svg"),
-            IconName::Hand => include_str!("../../icons/pan_tool.svg"),
-            IconName::ZoomIn => include_str!("../../icons/zoom_in.svg"),
-            IconName::ZoomOut => include_str!("../../icons/zoom_out.svg"),
-            IconName::FitWidth => include_str!("../../icons/fit_width.svg"),
-            IconName::Pdf => include_str!("../../icons/picture_as_pdf.svg"),
-            IconName::Cards => include_str!("../../icons/style.svg"),
-            IconName::Translate => include_str!("../../icons/translate.svg"),
-            IconName::Paper => include_str!("../../icons/description.svg"),
-            IconName::Speak => include_str!("../../icons/volume_up.svg"),
-            IconName::Close => include_str!("../../icons/close.svg"),
-            IconName::Prev => include_str!("../../icons/chevron_left.svg"),
-            IconName::Next => include_str!("../../icons/chevron_right.svg"),
-            IconName::DontKnow => include_str!("../../icons/question_mark.svg"),
-            IconName::Settings => include_str!("../../icons/settings.svg"),
-        }
+        self.0
     }
 }
 
@@ -315,6 +298,7 @@ pub fn update_banner() -> View {
 
 /// 英語を読み上げるボタン（🔊）。読み上げに対応していない端末では出さない
 pub fn speak_button(text: Signal<String>, label: Signal<String>, class: &str) -> View {
+    crate::state::speech::init();
     if !can_speak() {
         return View::None;
     }

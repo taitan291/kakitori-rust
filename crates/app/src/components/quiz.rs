@@ -472,9 +472,20 @@ pub fn count_picker(value: Signal<usize>, max: Signal<usize>, on_change: Callbac
                                     "min-h-11 w-24 rounded-lg border border-stone-300 px-2 text-lg",
                                 )
                                 .attr("aria-label", "問題数")
-                                .dyn_prop_str("value", move || custom.get_untracked().to_string())
+                                // 数と文字の変換は JS で行う（Rust の f64 の書式と読み取りを英単語のホームの wasm に入れないため）
+                                .dyn_prop_str("value", move || {
+                                    String::from(
+                                        js_sys::Number::from(custom.get_untracked())
+                                            .to_string_with_radix(10)
+                                            .unwrap_or_default(),
+                                    )
+                                })
                                 .on("input", move |e| {
-                                    custom.set(event_target_value(&e).parse().unwrap_or(0.0))
+                                    let n = js_sys::Number::from(wasm_bindgen::JsValue::from(
+                                        event_target_value(&e),
+                                    ))
+                                    .value_of();
+                                    custom.set(if n.is_nan() { 0.0 } else { n })
                                 }),
                         )
                         .text("問")

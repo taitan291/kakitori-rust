@@ -13,6 +13,16 @@ async function setRange(page: Page, from: number, to: number) {
   await page.getByRole("radio", { name: /^すべて/ }).check();
 }
 
+test("途中の回がないときに出題・採点の画面を直接開くと、英単語のホームを出す", async ({
+  page,
+}) => {
+  for (const r of ["study", "write", "sheet", "grade", "result"]) {
+    await page.goto(`/#/en/${r}`);
+    await expect(page).toHaveURL(/#\/en$/);
+    await expect(page.locator(".vocab-home")).toBeVisible();
+  }
+});
+
 test("英単語のホームは見本データ（30語）の範囲を出す", async ({ page }) => {
   await page.goto("/#/en");
   await openVocabSettings(page);
