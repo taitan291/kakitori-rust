@@ -1,11 +1,11 @@
 //! 出題中の部品（漢字・英単語・練習で共通。前の版の QuizNav・QuizTop・ResultScore・ToolBar・CountPicker・layout/*）
 
-use crate::reactive::{Rw, effect};
+use crate::reactive::{Callback, Rw, Signal, effect};
 use kakitori_core::ink::Tool;
 use kakitori_core::picker::ALL_QUESTIONS;
-use leptos::prelude::*;
 
-use super::{Icon, IconName, btn};
+use super::{IconName, btn, icon};
+use crate::view::{View, el, event_target_value, many};
 
 /// 出題中のいちばん下の主のボタン
 #[derive(Clone)]
@@ -43,26 +43,34 @@ impl MainButton {
     }
     /// 次へ進むボタン（arrow）のときだけ読み上げ名を付ける
     pub fn aria_if_arrow(mut self, a: &'static str) -> Self {
-        let arrow = self.arrow;
+        let arrow = self.arrow.clone();
         self.aria = Signal::derive(move || arrow.get().then_some(a));
         self
     }
 }
 
+/// 出題中のいちばん下のボタンの設定
+#[derive(Default)]
+pub struct QuizNav {
+    /// 前の問題へ。None なら出さない
+    pub on_prev: Option<Callback<()>>,
+    pub prev_disabled: Signal<bool>,
+    /// 分からない。None なら出さない
+    pub on_dont_know: Option<Callback<()>>,
+    pub dont_know_disabled: Signal<bool>,
+    pub main: Option<MainButton>,
+}
+
 /// 出題中のいちばん下のボタン（2026-12-08 ユーザー要望「統一感」）。
 /// 左から ‹ 前・？ 分からない・主のボタン（次 › など）。ないものは出さず、残りで幅を分ける
-#[component]
-pub fn QuizNav(
-    /// 前の問題へ。None なら出さない
-    #[prop(optional, into)]
-    on_prev: Option<Callback<()>>,
-    #[prop(optional, into)] prev_disabled: Signal<bool>,
-    /// 分からない。None なら出さない
-    #[prop(optional, into)]
-    on_dont_know: Option<Callback<()>>,
-    #[prop(optional, into)] dont_know_disabled: Signal<bool>,
-    #[prop(optional)] main: Option<MainButton>,
-) -> impl IntoView {
+pub fn quiz_nav(n: QuizNav) -> View {
+    let QuizNav {
+        on_prev,
+        prev_disabled,
+        on_dont_know,
+        dont_know_disabled,
+        main,
+    } = n;
     let cols = [on_prev.is_some(), on_dont_know.is_some(), main.is_some()]
         .iter()
         .filter(|x| **x)
@@ -74,252 +82,308 @@ pub fn QuizNav(
         2 => "grid gap-2 grid-cols-2",
         _ => "grid gap-2",
     };
-    view! {
-        <div class=grid data-testid="quiz-nav">
-            {on_prev
-                .map(|f| {
-                    view! {
-                        <button
-                            class=format!("{} {NAV}", btn::SECONDARY)
-                            disabled=move || prev_disabled.get()
-                            aria-label="前の問題"
-                            on:click=move |_| f.run(())
-                        >
-                            <Icon name=IconName::Prev class="size-5" />
-                            "前"
-                        </button>
-                    }
-                })}
-            {on_dont_know
-                .map(|f| {
-                    view! {
-                        <button
-                            class=format!("{} {NAV}", btn::SECONDARY)
-                            disabled=move || dont_know_disabled.get()
-                            on:click=move |_| f.run(())
-                            data-testid="dont-know"
-                        >
-                            <Icon name=IconName::DontKnow class="size-5" />
-                            "分からない"
-                        </button>
-                    }
-                })}
-            {main
-                .map(|m| {
-                    let MainButton { label, aria, on_click, disabled, arrow } = m;
-                    view! {
-                        <button
-                            class=format!("{} {NAV}", btn::PRIMARY)
-                            disabled=move || disabled.get()
-                            aria-label=move || aria.get()
-                            on:click=move |_| on_click.run(())
-                        >
-                            {move || label.get()}
-                            {move || arrow.get().then(|| view! { <Icon name=IconName::Next class="size-5" /> })}
-                        </button>
-                    }
-                })}
-        </div>
-    }
+    el("div")
+        .class(grid)
+        .attr("data-testid", "quiz-nav")
+        .child(on_prev.map(|f| {
+            el("button")
+                .class(&format!("{} {NAV}", btn::SECONDARY))
+                .dyn_bool_attr("disabled", move || prev_disabled.get())
+                .attr("aria-label", "前の問題")
+                .on("click", move |_| f.run(()))
+                .child(icon(IconName::Prev, "size-5"))
+                .text("前")
+        }))
+        .child(on_dont_know.map(|f| {
+            el("button")
+                .class(&format!("{} {NAV}", btn::SECONDARY))
+                .dyn_bool_attr("disabled", move || dont_know_disabled.get())
+                .on("click", move |_| f.run(()))
+                .attr("data-testid", "dont-know")
+                .child(icon(IconName::DontKnow, "size-5"))
+                .text("分からない")
+        }))
+        .child(main.map(|m| {
+            let MainButton {
+                label,
+                aria,
+                on_click,
+                disabled,
+                arrow,
+            } = m;
+            el("button")
+                .class(&format!("{} {NAV}", btn::PRIMARY))
+                .dyn_bool_attr("disabled", move || disabled.get())
+                .dyn_attr("aria-label", move || aria.get().map(str::to_string))
+                .on("click", move |_| on_click.run(()))
+                .dyn_text(move || label.get())
+                .show(
+                    move || arrow.get(),
+                    || icon(IconName::Next, "size-5").into(),
+                )
+        }))
+        .into()
+}
+
+/// 出題中の上のバーの設定
+#[derive(Default)]
+pub struct QuizTop {
+    pub on_quit: Callback<()>,
+    /// ✕ の読み上げ名（中断・やめる など）。既定は「中断」
+    pub quit_label: Option<&'static str>,
+    /// いま何問目か（1から）
+    pub current: Signal<usize>,
+    pub total: Signal<usize>,
+    /// 終わった問題の数（棒の長さ）。なければ current - 1
+    pub done: Option<Signal<usize>>,
+    /// 右に出す小さい文字（第49回 3番・A 空欄（4択） など）
+    pub sub: Signal<String>,
+    /// 2段目に出すもの（練習の範囲など）
+    pub children: Option<View>,
 }
 
 /// 出題中の上のバー（2026-12-08 ユーザー要望「統一感」）。
 /// 左から ✕（やめる）・「1 / 10」・進みぐあいの棒・何の問題か
-#[component]
-pub fn QuizTop(
-    #[prop(into)] on_quit: Callback<()>,
-    /// ✕ の読み上げ名（中断・やめる など）
-    #[prop(default = "中断")]
-    quit_label: &'static str,
-    /// いま何問目か（1から）
-    #[prop(into)]
-    current: Signal<usize>,
-    #[prop(into)] total: Signal<usize>,
-    /// 終わった問題の数（棒の長さ）。なければ current - 1
-    #[prop(optional, into)]
-    done: Option<Signal<usize>>,
-    /// 右に出す小さい文字（第49回 3番・A 空欄（4択） など）
-    #[prop(optional, into)]
-    sub: Signal<String>,
-    /// 2段目に出すもの（練習の範囲など）
-    #[prop(optional)]
-    children: Option<Children>,
-) -> impl IntoView {
+pub fn quiz_top(p: QuizTop) -> View {
+    let QuizTop {
+        on_quit,
+        quit_label,
+        current,
+        total,
+        done,
+        sub,
+        children,
+    } = p;
+    let quit_label = quit_label.unwrap_or("中断");
+    let (c1, t1) = (current.clone(), total.clone());
     let ratio = move || {
         let t = total.get();
         if t == 0 {
             return 0.0;
         }
         let d = done
+            .as_ref()
             .map(|d| d.get() as f64)
             .unwrap_or(current.get() as f64 - 1.0);
         (d / t as f64).clamp(0.0, 1.0)
     };
-    view! {
-        <div class="space-y-1">
-            <div class="flex items-center gap-3">
-                <button
-                    class=format!("{} shrink-0 px-0", btn::SMALL)
-                    aria-label=quit_label
-                    title=quit_label
-                    on:click=move |_| on_quit.run(())
-                >
-                    <Icon name=IconName::Close />
-                </button>
-                <span class="shrink-0 text-lg font-bold whitespace-nowrap" data-testid="progress">
-                    {move || format!("{} / {}", current.get(), total.get())}
-                </span>
-                <div class="h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-stone-200" aria-hidden="true">
-                    <div class="h-full bg-stone-900 transition-[width]" style:width=move || format!("{}%", ratio() * 100.0)></div>
-                </div>
-                {move || {
+    el("div")
+        .class("space-y-1")
+        .child(
+            el("div")
+                .class("flex items-center gap-3")
+                .child(
+                    el("button")
+                        .class(&format!("{} shrink-0 px-0", btn::SMALL))
+                        .attr("aria-label", quit_label)
+                        .attr("title", quit_label)
+                        .on("click", move |_| on_quit.run(()))
+                        .child(icon(IconName::Close, "size-6")),
+                )
+                .child(
+                    el("span")
+                        .class("shrink-0 text-lg font-bold whitespace-nowrap")
+                        .attr("data-testid", "progress")
+                        .dyn_text(move || format!("{} / {}", c1.get(), t1.get())),
+                )
+                .child(
+                    el("div")
+                        .class("h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-stone-200")
+                        .attr("aria-hidden", "true")
+                        .child(
+                            el("div")
+                                .class("h-full bg-stone-900 transition-[width]")
+                                .dyn_style("width", move || Some(format!("{}%", ratio() * 100.0))),
+                        ),
+                )
+                .dyn_view(move || {
                     let s = sub.get();
                     (!s.is_empty())
                         .then(|| {
-                            view! {
-                                <span class="max-w-[45%] shrink-0 truncate text-sm text-stone-500" data-testid="quiz-sub">
-                                    {s}
-                                </span>
-                            }
+                            el("span")
+                                .class("max-w-[45%] shrink-0 truncate text-sm text-stone-500")
+                                .attr("data-testid", "quiz-sub")
+                                .text(&s)
                         })
-                }}
-            </div>
-            {children.map(|c| c())}
-        </div>
-    }
+                        .into()
+                }),
+        )
+        .child(children)
+        .into()
 }
 
 /// 結果画面の点数のカード（2026-12-08 ユーザー要望「統一感」）。
 /// 上に何をしたか、真ん中に「正解 / 問題数」、下に ○ と × の数と正答率
-#[component]
-pub fn ResultScore(
-    #[prop(into)] title: Signal<String>,
-    #[prop(into)] correct: Signal<usize>,
-    #[prop(into)] total: Signal<usize>,
-) -> impl IntoView {
-    let wrong = move || total.get().saturating_sub(correct.get());
+pub fn result_score(title: Signal<String>, correct: Signal<usize>, total: Signal<usize>) -> View {
+    let (c, t) = (correct.clone(), total.clone());
+    let wrong = move || t.get().saturating_sub(c.get());
+    let (c, t) = (correct.clone(), total.clone());
     let rate = move || {
-        let t = total.get();
+        let t = t.get();
         if t == 0 {
             0
         } else {
-            kakitori_core::format::js_round(correct.get() as f64 / t as f64 * 100.0)
+            kakitori_core::format::js_round(c.get() as f64 / t as f64 * 100.0)
         }
     };
-    view! {
-        <div class="rounded-2xl border-2 border-stone-900 bg-white p-5 text-center">
-            <p class="text-sm font-bold text-stone-500" data-testid="result-title">
-                {move || title.get()}
-            </p>
-            <p class="text-6xl font-black" data-testid="score">
-                {move || correct.get()}
-                <span class="ml-1 text-2xl text-stone-500">{move || format!("/ {}", total.get())}</span>
-            </p>
-            <p
-                class="mt-1 flex justify-center gap-4 text-lg"
-                data-testid="result-marks"
-                aria-label=move || format!("正解 {}、不正解 {}、正答率 {}%", correct.get(), wrong(), rate())
-            >
-                <span class="font-bold text-emerald-700">{move || format!("○ {}", correct.get())}</span>
-                <span class="font-bold text-red-700">{move || format!("× {}", wrong())}</span>
-                <span>{move || format!("{}%", rate())}</span>
-            </p>
-        </div>
-    }
+    let (w1, w2, r1, r2) = (wrong.clone(), wrong, rate.clone(), rate);
+    let (c1, c2, c3) = (correct.clone(), correct.clone(), correct);
+    el("div")
+        .class("rounded-2xl border-2 border-stone-900 bg-white p-5 text-center")
+        .child(
+            el("p")
+                .class("text-sm font-bold text-stone-500")
+                .attr("data-testid", "result-title")
+                .dyn_text(move || title.get()),
+        )
+        .child(
+            el("p")
+                .class("text-6xl font-black")
+                .attr("data-testid", "score")
+                .dyn_text(move || c1.get().to_string())
+                .child(
+                    el("span")
+                        .class("ml-1 text-2xl text-stone-500")
+                        .dyn_text(move || format!("/ {}", total.get())),
+                ),
+        )
+        .child(
+            el("p")
+                .class("mt-1 flex justify-center gap-4 text-lg")
+                .attr("data-testid", "result-marks")
+                .dyn_attr("aria-label", move || {
+                    Some(format!(
+                        "正解 {}、不正解 {}、正答率 {}%",
+                        c2.get(),
+                        w1(),
+                        r1()
+                    ))
+                })
+                .child(
+                    el("span")
+                        .class("font-bold text-emerald-700")
+                        .dyn_text(move || format!("○ {}", c3.get())),
+                )
+                .child(
+                    el("span")
+                        .class("font-bold text-red-700")
+                        .dyn_text(move || format!("× {}", w2())),
+                )
+                .child(el("span").dyn_text(move || format!("{}%", r2()))),
+        )
+        .into()
+}
+
+/// 手書きの道具のバーの設定
+pub struct ToolBar {
+    pub tool: Signal<Tool>,
+    pub can_undo: Signal<bool>,
+    pub can_redo: Signal<bool>,
+    pub on_tool: Callback<Tool>,
+    pub on_undo: Callback<()>,
+    pub on_redo: Callback<()>,
+    pub on_clear: Callback<()>,
+    /// 紙面を動かす「移動」の道具（紙の小テストだけ。仕様書 13.4.1）
+    pub hand: Option<(Signal<bool>, Callback<()>)>,
 }
 
 /// 手書きの道具のバー。名前はどの幅でも同じ短い名前（2026-12-08 ユーザー要望「統一感」）。
 /// 置き場所の幅が狭いとき（スマホ、横向きの右の列）はアイコンの下に出す
-#[component]
-pub fn ToolBar(
-    #[prop(into)] tool: Signal<Tool>,
-    #[prop(into)] can_undo: Signal<bool>,
-    #[prop(into)] can_redo: Signal<bool>,
-    #[prop(into)] on_tool: Callback<Tool>,
-    #[prop(into)] on_undo: Callback<()>,
-    #[prop(into)] on_redo: Callback<()>,
-    #[prop(into)] on_clear: Callback<()>,
-    /// 紙面を動かす「移動」の道具（紙の小テストだけ。仕様書 13.4.1）
-    #[prop(optional, into)]
-    hand: Option<(Signal<bool>, Callback<()>)>,
-) -> impl IntoView {
+pub fn tool_bar(p: ToolBar) -> View {
     const BASE: &str = "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg border px-3 text-base font-medium select-none disabled:opacity-40 @max-md:min-w-14 @max-md:flex-col @max-md:gap-0 @max-md:px-1.5 @max-md:py-1 @max-md:text-[11px] @max-md:leading-tight";
     const ON: &str = "border-stone-900 bg-stone-900 text-white";
     const OFF: &str = "border-stone-300 bg-white text-stone-800";
-    let hand_on = move || hand.map(|(h, _)| h.get()).unwrap_or(false);
-    let item = |icon: IconName, label: &'static str| {
-        view! {
-            <Icon name=icon class="size-6" />
-            <span aria-hidden="true">{label}</span>
-        }
+    let ToolBar {
+        tool,
+        can_undo,
+        can_redo,
+        on_tool,
+        on_undo,
+        on_redo,
+        on_clear,
+        hand,
+    } = p;
+    let hand_on = hand.as_ref().map(|(h, _)| h.clone());
+    let is = move |t: Tool| tool.get() == t && !hand_on.as_ref().is_some_and(|h| h.get());
+    let item = |b: crate::view::El, icon_name: IconName, label: &'static str| {
+        b.child(icon(icon_name, "size-6"))
+            .child(el("span").attr("aria-hidden", "true").text(label))
     };
-    let is = move |t: Tool| tool.get() == t && !hand_on();
-    view! {
-        <div class="@container">
-            <div class="flex flex-wrap gap-2 @max-md:gap-1.5" role="toolbar" aria-label="道具">
-                <button
-                    class=move || format!("{BASE} {}", if is(Tool::Pen) { ON } else { OFF })
-                    aria-pressed=move || is(Tool::Pen).to_string()
-                    aria-label="ペン"
-                    on:click=move |_| on_tool.run(Tool::Pen)
-                >
-                    {item(IconName::Pen, "ペン")}
-                </button>
-                <button
-                    class=move || format!("{BASE} {}", if is(Tool::Eraser) { ON } else { OFF })
-                    aria-pressed=move || is(Tool::Eraser).to_string()
-                    aria-label="消しゴム"
-                    on:click=move |_| on_tool.run(Tool::Eraser)
-                >
-                    {item(IconName::Eraser, "消す")}
-                </button>
-                {hand
-                    .map(|(on, toggle)| {
-                        view! {
-                            <button
-                                class=move || format!("{BASE} {}", if on.get() { ON } else { OFF })
-                                aria-pressed=move || on.get().to_string()
-                                aria-label="移動"
-                                title="紙面を動かす（2本指でも動かせる）"
-                                on:click=move |_| toggle.run(())
-                            >
-                                {item(IconName::Hand, "移動")}
-                            </button>
-                        }
-                    })}
-                <button
-                    class=format!("{BASE} {OFF}")
-                    disabled=move || !can_undo.get()
-                    aria-label="1つ戻す"
-                    title="1つ戻す（Ctrl/⌘+Z）"
-                    on:click=move |_| on_undo.run(())
-                >
-                    {item(IconName::Undo, "戻す")}
-                </button>
-                <button
-                    class=format!("{BASE} {OFF}")
-                    disabled=move || !can_redo.get()
-                    aria-label="やり直す"
-                    title="やり直す（Ctrl/⌘+Shift+Z）"
-                    on:click=move |_| on_redo.run(())
-                >
-                    {item(IconName::Redo, "やり直す")}
-                </button>
-                <button class=format!("{BASE} {OFF}") aria-label="全部消す" on:click=move |_| on_clear.run(())>
-                    {item(IconName::Clear, "全消去")}
-                </button>
-            </div>
-        </div>
-    }
+    let tool_button = |t: Tool, aria: &'static str, icon_name: IconName, label: &'static str| {
+        let (i1, i2, cb) = (is.clone(), is.clone(), on_tool.clone());
+        item(
+            el("button")
+                .dyn_class(move || format!("{BASE} {}", if i1(t) { ON } else { OFF }))
+                .dyn_attr("aria-pressed", move || Some(i2(t).to_string()))
+                .attr("aria-label", aria)
+                .on("click", move |_| cb.run(t)),
+            icon_name,
+            label,
+        )
+    };
+    el("div")
+        .class("@container")
+        .child(
+            el("div")
+                .class("flex flex-wrap gap-2 @max-md:gap-1.5")
+                .attr("role", "toolbar")
+                .attr("aria-label", "道具")
+                .child(tool_button(Tool::Pen, "ペン", IconName::Pen, "ペン"))
+                .child(tool_button(
+                    Tool::Eraser,
+                    "消しゴム",
+                    IconName::Eraser,
+                    "消す",
+                ))
+                .child(hand.map(|(on, toggle)| {
+                    let o2 = on.clone();
+                    item(
+                        el("button")
+                            .dyn_class(move || {
+                                format!("{BASE} {}", if on.get() { ON } else { OFF })
+                            })
+                            .dyn_attr("aria-pressed", move || Some(o2.get().to_string()))
+                            .attr("aria-label", "移動")
+                            .attr("title", "紙面を動かす（2本指でも動かせる）")
+                            .on("click", move |_| toggle.run(())),
+                        IconName::Hand,
+                        "移動",
+                    )
+                }))
+                .child(item(
+                    el("button")
+                        .class(&format!("{BASE} {OFF}"))
+                        .dyn_bool_attr("disabled", move || !can_undo.get())
+                        .attr("aria-label", "1つ戻す")
+                        .attr("title", "1つ戻す（Ctrl/⌘+Z）")
+                        .on("click", move |_| on_undo.run(())),
+                    IconName::Undo,
+                    "戻す",
+                ))
+                .child(item(
+                    el("button")
+                        .class(&format!("{BASE} {OFF}"))
+                        .dyn_bool_attr("disabled", move || !can_redo.get())
+                        .attr("aria-label", "やり直す")
+                        .attr("title", "やり直す（Ctrl/⌘+Shift+Z）")
+                        .on("click", move |_| on_redo.run(())),
+                    IconName::Redo,
+                    "やり直す",
+                ))
+                .child(item(
+                    el("button")
+                        .class(&format!("{BASE} {OFF}"))
+                        .attr("aria-label", "全部消す")
+                        .on("click", move |_| on_clear.run(())),
+                    IconName::Clear,
+                    "全消去",
+                )),
+        )
+        .into()
 }
 
 /// 問題数（5 / 10 / 20 / 30 / すべて / 自由。仕様書 2章）。value の 0 は「すべて」
-#[component]
-pub fn CountPicker(
-    #[prop(into)] value: Signal<usize>,
-    #[prop(into)] max: Signal<usize>,
-    #[prop(into)] on_change: Callback<usize>,
-) -> impl IntoView {
+pub fn count_picker(value: Signal<usize>, max: Signal<usize>, on_change: Callback<usize>) -> View {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum M {
         P(usize),
@@ -362,87 +426,116 @@ pub fn CountPicker(
         ])
         .collect();
     let name = format!("count-{}", crate::dom::new_id());
-    view! {
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {options
-                .into_iter()
-                .map(|(v, label)| {
-                    let name = name.clone();
-                    view! {
-                        <label class="flex min-h-11 items-center gap-2">
-                            <input
-                                type="radio"
-                                name=name
-                                class="size-5"
-                                prop:checked=move || mode.get() == v
-                                on:change=move |_| mode.set(v)
-                            />
-                            {label}
-                            {move || {
+    let m2 = max.clone();
+    many([
+        el("div")
+            .class("flex flex-wrap items-center gap-x-4 gap-y-1")
+            .children(
+                options
+                    .into_iter()
+                    .map(|(v, label)| {
+                        let max = max.clone();
+                        el("label")
+                            .class("flex min-h-11 items-center gap-2")
+                            .child(
+                                el("input")
+                                    .attr("type", "radio")
+                                    .attr("name", &name)
+                                    .class("size-5")
+                                    .dyn_prop_bool("checked", move || mode.get() == v)
+                                    .on("change", move |_| mode.set(v)),
+                            )
+                            .text(&label)
+                            .dyn_view(move || {
                                 (v == M::All && max.get() > 0)
-                                    .then(|| view! { <span class="text-sm text-stone-500">{format!("（{}問）", max.get())}</span> })
-                            }}
-                        </label>
-                    }
-                })
-                .collect_view()}
-            <Show when=move || mode.get() == M::Custom>
-                <label class="flex items-center gap-2">
-                    <input
-                        type="number"
-                        min="1"
-                        class="min-h-11 w-24 rounded-lg border border-stone-300 px-2 text-lg"
-                        aria-label="問題数"
-                        prop:value=move || custom.get_untracked().to_string()
-                        on:input=move |e| custom.set(event_target_value(&e).parse().unwrap_or(0.0))
-                    />
-                    "問"
-                </label>
-            </Show>
-        </div>
-        {move || {
-            let (m, v) = (max.get(), value.get());
+                                    .then(|| {
+                                        el("span")
+                                            .class("text-sm text-stone-500")
+                                            .text(&format!("（{}問）", max.get()))
+                                    })
+                                    .into()
+                            })
+                            .into()
+                    })
+                    .collect(),
+            )
+            .show(
+                move || mode.get() == M::Custom,
+                move || {
+                    el("label")
+                        .class("flex items-center gap-2")
+                        .child(
+                            el("input")
+                                .attr("type", "number")
+                                .attr("min", "1")
+                                .class(
+                                    "min-h-11 w-24 rounded-lg border border-stone-300 px-2 text-lg",
+                                )
+                                .attr("aria-label", "問題数")
+                                .dyn_prop_str("value", move || custom.get_untracked().to_string())
+                                .on("input", move |e| {
+                                    custom.set(event_target_value(&e).parse().unwrap_or(0.0))
+                                }),
+                        )
+                        .text("問")
+                        .into()
+                },
+            )
+            .into(),
+        crate::view::dyn_view(move || {
+            let (m, v) = (m2.get(), value.get());
             (m > 0 && v != ALL_QUESTIONS && v > m)
                 .then(|| {
-                    view! { <p class="mt-2 text-sm text-amber-700">{format!("対象が {m} 問なので、{m} 問（全部）を出します。")}</p> }
+                    el("p")
+                        .class("mt-2 text-sm text-amber-700")
+                        .text(&format!("対象が {m} 問なので、{m} 問（全部）を出します。"))
                 })
-        }}
-    }
+                .into()
+        }),
+    ])
 }
 
 /// 解答画面の並び（仕様書 3.4）。
 /// 縦向き: 上から「見出し・道具・本文・キャンバス・移動ボタン」。本文は縦書きなので高さを決めておく。
 /// 横向き: キャンバスを左に高さいっぱいで置き、右の列に見出し・道具・本文・移動ボタンをまとめる
-#[component]
-pub fn AnswerLayout(
-    header: AnyView,
-    tools: AnyView,
-    text: AnyView,
-    canvas: AnyView,
-    nav: AnyView,
-) -> impl IntoView {
-    view! {
-        <div class="flex h-dvh flex-col gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] landscape:grid landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] landscape:grid-rows-[auto_auto_1fr_auto]">
-            <div class="landscape:col-start-2 landscape:row-start-1">{header}</div>
-            <div class="landscape:col-start-2 landscape:row-start-2">{tools}</div>
-            <div class="min-h-0 portrait:h-[28%] portrait:shrink-0 landscape:col-start-2 landscape:row-start-3">{text}</div>
-            <div class="min-h-0 portrait:flex-1 landscape:col-start-1 landscape:row-span-4 landscape:row-start-1">{canvas}</div>
-            <div class="landscape:col-start-2 landscape:row-start-4">{nav}</div>
-        </div>
-    }
+pub fn answer_layout(header: View, tools: View, text: View, canvas: View, nav: View) -> View {
+    el("div")
+        .class("flex h-dvh flex-col gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] landscape:grid landscape:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] landscape:grid-rows-[auto_auto_1fr_auto]")
+        .child(el("div").class("landscape:col-start-2 landscape:row-start-1").child(header))
+        .child(el("div").class("landscape:col-start-2 landscape:row-start-2").child(tools))
+        .child(
+            el("div")
+                .class("min-h-0 portrait:h-[28%] portrait:shrink-0 landscape:col-start-2 landscape:row-start-3")
+                .child(text),
+        )
+        .child(
+            el("div")
+                .class("min-h-0 portrait:flex-1 landscape:col-start-1 landscape:row-span-4 landscape:row-start-1")
+                .child(canvas),
+        )
+        .child(el("div").class("landscape:col-start-2 landscape:row-start-4").child(nav))
+        .into()
 }
 
 /// 採点画面の並び（仕様書 3.4、4.1）。基本は「意味・漢字と手書き・本文」の3列。
 /// スマホ縦向きだけ、上の段に「意味（左）・本文（右）」、下の段に「漢字と手書き（横並び）」
-#[component]
-pub fn GradingLayout(meaning: AnyView, answer: AnyView, text: AnyView) -> impl IntoView {
-    view! {
-        <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 max-md:portrait:grid-cols-2 max-md:portrait:grid-rows-[minmax(0,1fr)_auto]">
-            <section class="min-h-0 max-md:portrait:col-start-1 max-md:portrait:row-start-1">{meaning}</section>
-            <section class="flex flex-col items-center justify-center gap-2 max-md:portrait:col-span-2 max-md:portrait:row-start-2 max-md:portrait:flex-row">
-                {answer}
-            </section>
-            <section class="min-h-0 max-md:portrait:col-start-2 max-md:portrait:row-start-1">{text}</section>
-        </div>
-    }
+pub fn grading_layout(meaning: View, answer: View, text: View) -> View {
+    el("div")
+        .class("grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 max-md:portrait:grid-cols-2 max-md:portrait:grid-rows-[minmax(0,1fr)_auto]")
+        .child(
+            el("section")
+                .class("min-h-0 max-md:portrait:col-start-1 max-md:portrait:row-start-1")
+                .child(meaning),
+        )
+        .child(
+            el("section")
+                .class("flex flex-col items-center justify-center gap-2 max-md:portrait:col-span-2 max-md:portrait:row-start-2 max-md:portrait:flex-row")
+                .child(answer),
+        )
+        .child(
+            el("section")
+                .class("min-h-0 max-md:portrait:col-start-2 max-md:portrait:row-start-1")
+                .child(text),
+        )
+        .into()
 }

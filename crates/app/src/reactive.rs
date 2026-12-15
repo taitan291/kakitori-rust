@@ -550,6 +550,14 @@ impl<T: 'static> Signal<T> {
     pub fn get_untracked(&self) -> T {
         untrack(|| (self.0)())
     }
+
+    pub fn with<U>(&self, f: impl FnOnce(&T) -> U) -> U {
+        f(&(self.0)())
+    }
+
+    pub fn with_untracked<U>(&self, f: impl FnOnce(&T) -> U) -> U {
+        f(&self.get_untracked())
+    }
 }
 
 impl<T: Clone + 'static> Signal<T> {
@@ -582,6 +590,18 @@ impl From<String> for Signal<String> {
     }
 }
 
+impl From<usize> for Signal<usize> {
+    fn from(v: usize) -> Self {
+        Signal::stored(v)
+    }
+}
+
+impl From<f64> for Signal<f64> {
+    fn from(v: f64) -> Self {
+        Signal::stored(v)
+    }
+}
+
 impl From<bool> for Signal<bool> {
     fn from(b: bool) -> Self {
         Signal::stored(b)
@@ -597,6 +617,12 @@ impl<T> Clone for Callback<T> {
     }
 }
 
+impl<T: 'static> Default for Callback<T> {
+    fn default() -> Self {
+        Callback(Rc::new(|_| {}))
+    }
+}
+
 impl<T: 'static> Callback<T> {
     pub fn new(f: impl Fn(T) + 'static) -> Self {
         Callback(Rc::new(f))
@@ -604,6 +630,16 @@ impl<T: 'static> Callback<T> {
 
     pub fn run(&self, v: T) {
         (self.0)(v)
+    }
+
+    /// 持ち主の中に置いて、コピーできる関数にする（クロージャーをいくつも作るとき）
+    pub fn copied(self) -> impl Fn(T) + Copy + 'static {
+        let s = StoredValue::new(self.0);
+        move |v| {
+            if let Some(f) = s.try_with_value(Rc::clone) {
+                f(v)
+            }
+        }
     }
 }
 

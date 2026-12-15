@@ -1,6 +1,6 @@
 //! 出題の設定（仕様書 9.4）
 
-use crate::reactive::{Rw, memo};
+use crate::reactive::{Callback, Rw, Signal, memo};
 use std::collections::HashSet;
 
 use kakitori_core::kanji::questions::list_rounds;
@@ -9,19 +9,18 @@ use kakitori_core::picker::{pick_prioritized, pick_random, priority_ids, resolve
 use kakitori_core::random::MathRandom;
 use kakitori_core::review::latest_results;
 use kakitori_core::types::{Mode, RangeSpec};
-use leptos::prelude::*;
 
-use super::TestBadge;
-use super::range_picker::RangePicker;
-use crate::components::quiz::CountPicker;
-use crate::components::{CARD, ScreenHeader, StartBar, btn};
-use crate::screens::ui::Toggle;
+use super::range_picker::range_picker;
+use super::test_badge;
+use crate::components::quiz::count_picker;
+use crate::components::{CARD, Header, btn, screen_header, start_bar};
+use crate::screens::ui::toggle;
 use crate::state::kanji::{history, questions};
 use crate::state::launcher::launcher;
 use crate::state::settings::{settings, update_settings};
+use crate::view::{View, dyn_text, el};
 
-#[component]
-pub fn SetupScreen() -> impl IntoView {
+pub fn setup_screen() -> View {
     let q = questions();
     let s = settings();
     // 前回始めたときの範囲から始める（初めてなら、すべての回）。None はまだ変えていない
@@ -83,68 +82,106 @@ pub fn SetupScreen() -> impl IntoView {
         launcher().launch(picked, Mode::Normal, Some(snapshot));
     };
 
-    view! {
-        <div class="mx-auto max-w-3xl space-y-6 p-4 pb-0">
-            <ScreenHeader title="出題の設定" back="#/kanji">
-                <TestBadge />
-            </ScreenHeader>
-            <section class=CARD>
-                <h2 class="mb-3 text-lg font-bold">"出題範囲"</h2>
-                <RangePicker questions=q.list range=range on_change=move |r| chosen.set(Some(r)) />
-                <p class="mt-4 text-stone-600">
-                    {move || format!("範囲: {} ／ ", range.with(compact_range))} <strong data-testid="range-count">{move || ids.with(Vec::len)}</strong>
-                    " 問"
-                </p>
-            </section>
-            <section class=CARD>
-                <h2 class="mb-3 text-lg font-bold">"問題数"</h2>
-                <CountPicker value=wanted max=Signal::derive(move || ids.with(Vec::len)) on_change=move |n| wanted.set(n) />
-            </section>
-            <section class=CARD>
-                <h2 class="mb-3 text-lg font-bold">"出し方"</h2>
-                <div class="space-y-1">
-                    <Toggle on=prioritize_wrong label="間違えた問題を優先" on_flip=move |_| prioritize_wrong.update(|v| *v = !*v) />
-                    <Toggle
-                        on=prioritize_unanswered
-                        label="まだ解いていない問題を優先"
-                        on_flip=move |_| prioritize_unanswered.update(|v| *v = !*v)
-                    />
-                </div>
-                <p class="mt-2 text-sm text-stone-500" data-testid="priority-count">
-                    {move || {
-                        let (w, u) = priority.with(|p| (p.0.len(), p.1.len()));
-                        format!(
-                            "範囲の中で、最後に間違えた問題 {w} 問・まだ解いていない問題 {u} 問。{}",
-                            if any_priority() {
-                                "オンにした問題から先に選び、足りない分は残りから選びます。"
-                            } else {
-                                "オフのときは範囲の中から均等に選びます。"
-                            },
+    el("div")
+        .class("mx-auto max-w-3xl space-y-6 p-4 pb-0")
+        .child(screen_header(Header {
+            title: "出題の設定".into(),
+            back: Some("#/kanji"),
+            children: Some(test_badge()),
+            ..Default::default()
+        }))
+        .child(
+            el("section")
+                .class(CARD)
+                .child(el("h2").class("mb-3 text-lg font-bold").text("出題範囲"))
+                .child(range_picker(
+                    q.list,
+                    range,
+                    Callback::new(move |r| chosen.set(Some(r))),
+                ))
+                .child(
+                    el("p")
+                        .class("mt-4 text-stone-600")
+                        .child(dyn_text(move || {
+                            format!("範囲: {} ／ ", range.with(compact_range))
+                        }))
+                        .child(
+                            el("strong")
+                                .attr("data-testid", "range-count")
+                                .dyn_text(move || ids.with(Vec::len).to_string()),
                         )
-                    }}
-                </p>
-                <div class="mt-4 border-t border-stone-200 pt-3">
-                    <Toggle
-                        on=Signal::derive(move || s.with(|s| s.grade_each))
-                        label="1問ずつ採点する"
-                        on_flip=move |_| update_settings(|s| s.grade_each = !s.grade_each)
-                    />
-                    <p class="mt-1 text-sm text-stone-500">
-                        {move || {
+                        .text(" 問"),
+                ),
+        )
+        .child(
+            el("section")
+                .class(CARD)
+                .child(el("h2").class("mb-3 text-lg font-bold").text("問題数"))
+                .child(count_picker(
+                    wanted.into(),
+                    Signal::derive(move || ids.with(Vec::len)),
+                    Callback::new(move |n| wanted.set(n)),
+                )),
+        )
+        .child(
+            el("section")
+                .class(CARD)
+                .child(el("h2").class("mb-3 text-lg font-bold").text("出し方"))
+                .child(
+                    el("div")
+                        .class("space-y-1")
+                        .child(toggle(
+                            prioritize_wrong.into(),
+                            "間違えた問題を優先",
+                            Callback::new(move |_| prioritize_wrong.update(|v| *v = !*v)),
+                        ))
+                        .child(toggle(
+                            prioritize_unanswered.into(),
+                            "まだ解いていない問題を優先",
+                            Callback::new(move |_| prioritize_unanswered.update(|v| *v = !*v)),
+                        )),
+                )
+                .child(
+                    el("p")
+                        .class("mt-2 text-sm text-stone-500")
+                        .attr("data-testid", "priority-count")
+                        .dyn_text(move || {
+                            let (w, u) = priority.with(|p| (p.0.len(), p.1.len()));
+                            format!(
+                                "範囲の中で、最後に間違えた問題 {w} 問・まだ解いていない問題 {u} 問。{}",
+                                if any_priority() {
+                                    "オンにした問題から先に選び、足りない分は残りから選びます。"
+                                } else {
+                                    "オフのときは範囲の中から均等に選びます。"
+                                },
+                            )
+                        }),
+                )
+                .child(
+                    el("div")
+                        .class("mt-4 border-t border-stone-200 pt-3")
+                        .child(toggle(
+                            Signal::derive(move || s.with(|s| s.grade_each)),
+                            "1問ずつ採点する",
+                            Callback::new(move |_| update_settings(|s| s.grade_each = !s.grade_each)),
+                        ))
+                        .child(el("p").class("mt-1 text-sm text-stone-500").dyn_text(move || {
                             if s.with(|s| s.grade_each) {
                                 "1問書くたびに「答え合わせ」で正しい漢字を見て、その場で○×を付けます。"
                             } else {
                                 "全部書いてから、最後にまとめて採点します。"
                             }
-                        }}
-                    </p>
-                </div>
-            </section>
-            <StartBar>
-                <button class=btn::PRIMARY disabled=move || count.get() == 0 on:click=move |_| start()>
-                    {move || format!("{} 問で始める", count.get())}
-                </button>
-            </StartBar>
-        </div>
-    }
+                            .to_string()
+                        })),
+                ),
+        )
+        .child(start_bar(
+            el("button")
+                .class(btn::PRIMARY)
+                .dyn_bool_attr("disabled", move || count.get() == 0)
+                .on("click", move |_| start())
+                .dyn_text(move || format!("{} 問で始める", count.get()))
+                .into(),
+        ))
+        .into()
 }

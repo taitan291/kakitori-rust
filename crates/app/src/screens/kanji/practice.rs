@@ -3,7 +3,7 @@
 //! 採点も記録もしないので、復習リストや統計は変わらない。手書きも保存しない。
 //! 結果画面・復習画面から来たとき（練習の予定がある）は、予定の問題だけを練習し、最後にその回を始める。
 
-use crate::reactive::{Rw, memo};
+use crate::reactive::{Callback, Rw, Signal, StoredValue, memo, on_cleanup};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
@@ -11,18 +11,22 @@ use kakitori_core::kanji::practice::{PracticeSource, practice_questions};
 use kakitori_core::kanji::range::{all_rounds_range, compact_range, resolve_range};
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::types::{Question, RangeSpec};
-use leptos::prelude::*;
 
-use super::range_picker::RangePicker;
-use super::{FuruText, TestBadge};
-use crate::components::quiz::{AnswerLayout, MainButton, QuizNav, QuizTop, ToolBar};
-use crate::components::{ScreenHeader, btn};
+use super::range_picker::range_picker;
+use super::{furu_text, test_badge};
+use crate::components::quiz::{
+    MainButton, QuizNav, QuizTop, ToolBar, answer_layout, quiz_nav, quiz_top, tool_bar,
+};
+use crate::components::{Header, btn, screen_header};
 use crate::dom::{InkShortcut, ink_shortcut, on_window_keydown, should_ignore_key};
-use crate::handwriting::HandwritingCanvas;
+use crate::handwriting::{Canvas, handwriting_canvas};
 use crate::state::kanji::{PlanKind, history, practice_plan, questions};
 use crate::state::launcher::launcher;
 use crate::state::router::{Route, go};
 use crate::state::settings::settings;
+use crate::view::{
+    View, dyn_view, el, event_target_checked, event_target_value, many, show_else, untrack,
+};
 
 struct PlanText {
     note: &'static str,
@@ -50,8 +54,7 @@ fn plan_text(k: PlanKind) -> PlanText {
     }
 }
 
-#[component]
-pub fn PracticeScreen() -> impl IntoView {
+pub fn practice_screen() -> View {
     let q = questions();
     let h = history();
     let source = Rw::new(PracticeSource::Review);
@@ -211,236 +214,255 @@ pub fn PracticeScreen() -> impl IntoView {
         }
     });
 
-    let source_picker = move || {
-        view! {
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="practice-source">
-                <select
-                    class="min-h-9 rounded-lg border border-stone-300 bg-white px-2"
-                    aria-label="練習する問題"
-                    prop:value=move || source.get().key()
-                    on:change=move |e| {
-                        let v = event_target_value(&e);
-                        change_list(&|| {
-                            source
-                                .set(
-                                    match v.as_str() {
-                                        "missed" => PracticeSource::Missed,
-                                        "all" => PracticeSource::All,
-                                        _ => PracticeSource::Review,
-                                    },
-                                );
-                            chosen.set(None);
-                        });
-                    }
-                >
-                    <option value="review">{move || format!("復習リスト（{}問）", review_list.with(Vec::len))}</option>
-                    <option value="missed">{move || format!("間違えたことがある全部（{}問）", missed_list.with(Vec::len))}</option>
-                    <option value="all">{move || format!("すべての問題（{}問）", all_list.with(Vec::len))}</option>
-                </select>
-                <label class="flex min-h-9 items-center gap-1.5">
-                    <input
-                        type="checkbox"
-                        class="size-4"
-                        prop:checked=move || shuffled.get()
-                        on:change=move |e| {
-                            let on = event_target_checked(&e);
+    let source_picker = move || -> View {
+        many([
+            el("div")
+                .class("flex flex-wrap items-center gap-x-3 gap-y-1 text-sm")
+                .attr("data-testid", "practice-source")
+                .child(
+                    el("select")
+                        .class("min-h-9 rounded-lg border border-stone-300 bg-white px-2")
+                        .attr("aria-label", "練習する問題")
+                        .on("change", move |e| {
+                            let v = event_target_value(&e);
                             change_list(&|| {
-                                shuffled.set(on);
-                                seed.update(|s| *s += 1);
+                                source.set(match v.as_str() {
+                                    "missed" => PracticeSource::Missed,
+                                    "all" => PracticeSource::All,
+                                    _ => PracticeSource::Review,
+                                });
+                                chosen.set(None);
                             });
-                        }
-                    />
-                    "順番をばらばらに"
-                </label>
-            </div>
-            <details
-                class="text-sm"
-                data-testid="practice-range"
-                prop:open=move || range_open.get()
-                on:toggle=move |e| {
+                        })
+                        .child(el("option").attr("value", "review").dyn_text(move || {
+                            format!("復習リスト（{}問）", review_list.with(Vec::len))
+                        }))
+                        .child(el("option").attr("value", "missed").dyn_text(move || {
+                            format!("間違えたことがある全部（{}問）", missed_list.with(Vec::len))
+                        }))
+                        .child(el("option").attr("value", "all").dyn_text(move || {
+                            format!("すべての問題（{}問）", all_list.with(Vec::len))
+                        }))
+                        .dyn_prop_str("value", move || source.get().key().to_string()),
+                )
+                .child(
+                    el("label")
+                        .class("flex min-h-9 items-center gap-1.5")
+                        .child(
+                            el("input")
+                                .attr("type", "checkbox")
+                                .class("size-4")
+                                .dyn_prop_bool("checked", move || shuffled.get())
+                                .on("change", move |e| {
+                                    let on = event_target_checked(&e);
+                                    change_list(&|| {
+                                        shuffled.set(on);
+                                        seed.update(|s| *s += 1);
+                                    });
+                                }),
+                        )
+                        .text("順番をばらばらに"),
+                )
+                .into(),
+            el("details")
+                .class("text-sm")
+                .attr("data-testid", "practice-range")
+                .dyn_prop_bool("open", move || range_open.get())
+                .on("toggle", move |e| {
                     use wasm_bindgen::JsCast;
-                    if let Some(d) = e.target().and_then(|t| t.dyn_into::<web_sys::HtmlDetailsElement>().ok()) {
+                    if let Some(d) = e
+                        .target()
+                        .and_then(|t| t.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+                    {
                         range_open.set(d.open());
                     }
-                }
-            >
-                <summary class="min-h-9 cursor-pointer py-1">
-                    {move || format!("範囲: {}（{}問）", range.with(compact_range), len.get())}
-                </summary>
-                <div class="mt-2 rounded-xl border border-stone-200 bg-white p-3">
-                    <RangePicker questions=source_list range=range on_change=move |r: RangeSpec| change_list(&|| chosen.set(Some(r.clone()))) />
-                </div>
-            </details>
-        }
+                })
+                .child(
+                    el("summary")
+                        .class("min-h-9 cursor-pointer py-1")
+                        .dyn_text(move || {
+                            format!("範囲: {}（{}問）", range.with(compact_range), len.get())
+                        }),
+                )
+                .child(
+                    el("div")
+                        .class("mt-2 rounded-xl border border-stone-200 bg-white p-3")
+                        .child(range_picker(
+                            source_list,
+                            range,
+                            Callback::new(move |r: RangeSpec| {
+                                change_list(&|| chosen.set(Some(r.clone())))
+                            }),
+                        )),
+                )
+                .into(),
+        ])
     };
 
     let is_plan_last = move || plan_kind.is_some() && index.get() + 1 >= len.get();
     let nav = move || {
-        if is_plan_last() {
+        let main = if is_plan_last() {
             let t = plan_text(plan_kind.unwrap_or(PlanKind::Retry));
-            let main = MainButton::new(t.short.to_string(), move || finish_and_retry())
+            MainButton::new(t.short.to_string(), move |_| finish_and_retry())
                 .aria(t.finish)
-                .arrow(true);
-            view! {
-                <QuizNav
-                    on_prev=move |_| go_to(index.get_untracked() as isize - 1)
-                    prev_disabled=Signal::derive(move || index.get() == 0)
-                    main=main
-                />
-            }
-            .into_any()
+                .arrow(true)
         } else {
-            let main = MainButton::new("次".to_string(), move || {
+            MainButton::new("次".to_string(), move |_| {
                 go_to(index.get_untracked() as isize + 1)
             })
             .aria("次の問題")
             .arrow(true)
-            .disabled(Signal::derive(move || index.get() + 1 >= len.get()));
-            view! {
-                <QuizNav
-                    on_prev=move |_| go_to(index.get_untracked() as isize - 1)
-                    prev_disabled=Signal::derive(move || index.get() == 0)
-                    main=main
-                />
-            }
-            .into_any()
-        }
+            .disabled(Signal::derive(move || index.get() + 1 >= len.get()))
+        };
+        untrack(|| {
+            quiz_nav(QuizNav {
+                on_prev: Some(Callback::new(move |_| {
+                    go_to(index.get_untracked() as isize - 1)
+                })),
+                prev_disabled: Signal::derive(move || index.get() == 0),
+                main: Some(main),
+                ..Default::default()
+            })
+        })
     };
 
     let has_question = memo(move || question.with(Option::is_some));
-    move || {
-        if !has_question.get() {
-            return view! {
-                <div class="mx-auto max-w-2xl space-y-4 p-4">
-                    <ScreenHeader title="練習" back="#/kanji">
-                        <TestBadge />
-                    </ScreenHeader>
-                    {source_picker()}
-                    <p class="text-stone-600">
-                        "練習する問題はありません。上で「すべての問題」を選ぶと、まだ間違えていない問題も練習できます。"
-                    </p>
-                </div>
-            }
-            .into_any();
-        }
-        view! {
-            <AnswerLayout
-                header=view! {
-                    <QuizTop
-                        on_quit=move |_| go(Route::Home, false)
-                        quit_label="戻る"
-                        current=Signal::derive(move || index.get().min(len.get().saturating_sub(1)) + 1)
-                        total=len
-                        sub=Signal::derive(move || {
-                            question.with(|x| x.as_ref().map(|x| format!("練習・第{}回 {}番", x.round, x.number)).unwrap_or_default())
+    show_else(
+        move || has_question.get(),
+        move || {
+            answer_layout(
+                quiz_top(QuizTop {
+                    on_quit: Callback::new(move |_| go(Route::Home, false)),
+                    quit_label: Some("戻る"),
+                    current: Signal::derive(move || {
+                        index.get().min(len.get().saturating_sub(1)) + 1
+                    }),
+                    total: len.into(),
+                    sub: Signal::derive(move || {
+                        question.with(|x| {
+                            x.as_ref()
+                                .map(|x| format!("練習・第{}回 {}番", x.round, x.number))
+                                .unwrap_or_default()
                         })
-                    >
-                        {match plan_kind {
-                            Some(k) => {
-                                view! {
-                                    <p class="text-sm text-stone-600" data-testid="practice-plan">
-                                        {plan_text(k).note}
-                                    </p>
+                    }),
+                    children: Some(match plan_kind {
+                        Some(k) => el("p")
+                            .class("text-sm text-stone-600")
+                            .attr("data-testid", "practice-plan")
+                            .text(plan_text(k).note)
+                            .into(),
+                        None => source_picker(),
+                    }),
+                    ..Default::default()
+                }),
+                tool_bar(ToolBar {
+                    tool: tool.into(),
+                    can_undo: Signal::derive(move || ops.with(|o| !o.is_empty())),
+                    can_redo: Signal::derive(move || redo.with(|r| !r.is_empty())),
+                    on_tool: Callback::new(move |t| tool.set(t)),
+                    on_undo: Callback::new(move |_| undo_ink()),
+                    on_redo: Callback::new(move |_| redo_ink()),
+                    on_clear: Callback::new(move |_| {
+                        set_ink(clear_all(&ops.get_untracked()), vec![])
+                    }),
+                    hand: None,
+                }),
+                dyn_view(move || {
+                    qid.track();
+                    let Some(x) = question.get_untracked() else {
+                        return View::None;
+                    };
+                    untrack(|| {
+                        let kanji = x.kanji.clone();
+                        el("div")
+                            .class("flex h-full gap-3 rounded-2xl bg-white p-4")
+                            .child(
+                                el("div")
+                                    .class("flex min-w-0 flex-1 flex-col gap-2")
+                                    .child(furu_text(
+                                        &x.furu,
+                                        &x.yomi,
+                                        true,
+                                        "min-h-0 flex-1 text-2xl md:text-3xl [@media(max-height:500px)]:text-lg",
+                                    ))
+                                    .child(el("p").class("text-sm text-stone-500").text(&x.imi)),
+                            )
+                            .child(
+                                el("div")
+                                    .class("flex shrink-0 flex-col items-center justify-between gap-2 border-l border-stone-200 pl-3")
+                                    .dyn_view(move || {
+                                        if hidden.get() {
+                                            el("p")
+                                                .class("flex min-h-0 flex-1 items-center justify-center rounded-lg bg-stone-100 px-3 text-stone-400 [writing-mode:vertical-rl]")
+                                                .attr("data-testid", "practice-kanji-hidden")
+                                                .text("かくしています")
+                                                .into()
+                                        } else {
+                                            el("p")
+                                                .class("min-h-0 flex-1 font-serif text-5xl leading-tight font-bold [writing-mode:vertical-rl] md:text-6xl [@media(max-height:500px)]:text-3xl")
+                                                .attr("data-testid", "practice-kanji")
+                                                .text(&kanji)
+                                                .into()
+                                        }
+                                    })
+                                    .child(
+                                        el("button")
+                                            .class(&format!("{} text-sm whitespace-nowrap", btn::SMALL))
+                                            .dyn_attr("aria-pressed", move || Some(hidden.get().to_string()))
+                                            .on("click", move |_| hidden.update(|v| *v = !*v))
+                                            .dyn_text(move || {
+                                                if hidden.get() { "漢字を見る" } else { "漢字を隠す" }
+                                                    .to_string()
+                                            }),
+                                    ),
+                            )
+                            .into()
+                    })
+                }),
+                dyn_view(move || {
+                    qid.track();
+                    let label = question.with_untracked(|x| {
+                        x.as_ref()
+                            .map(|x| format!("{}の練習欄", x.kanji))
+                            .unwrap_or_default()
+                    });
+                    untrack(|| {
+                        handwriting_canvas(Canvas {
+                            ops: ops.into(),
+                            tool: tool.into(),
+                            width: Signal::derive(move || {
+                                if tool.get() == Tool::Pen {
+                                    settings().with(|s| s.pen_width.value())
+                                } else {
+                                    ERASER_WIDTH
                                 }
-                                    .into_any()
-                            }
-                            None => source_picker().into_any(),
-                        }}
-                    </QuizTop>
-                }
-                    .into_any()
-                tools=view! {
-                    <ToolBar
-                        tool=tool
-                        can_undo=Signal::derive(move || ops.with(|o| !o.is_empty()))
-                        can_redo=Signal::derive(move || redo.with(|r| !r.is_empty()))
-                        on_tool=move |t| tool.set(t)
-                        on_undo=move |_| undo_ink()
-                        on_redo=move |_| redo_ink()
-                        on_clear=move |_| set_ink(clear_all(&ops.get_untracked()), vec![])
-                    />
-                }
-                    .into_any()
-                text=view! {
-                    {move || {
-                        qid.track();
-                        question
-                            .get_untracked()
-                            .map(|x| {
-                                view! {
-                                    <div class="flex h-full gap-3 rounded-2xl bg-white p-4">
-                                        <div class="flex min-w-0 flex-1 flex-col gap-2">
-                                            <FuruText
-                                                furu=x.furu.clone()
-                                                yomi=x.yomi.clone()
-                                                vertical=true
-                                                class="min-h-0 flex-1 text-2xl md:text-3xl [@media(max-height:500px)]:text-lg"
-                                            />
-                                            <p class="text-sm text-stone-500">{x.imi.clone()}</p>
-                                        </div>
-                                        <div class="flex shrink-0 flex-col items-center justify-between gap-2 border-l border-stone-200 pl-3">
-                                            {
-                                                let kanji = x.kanji.clone();
-                                                move || {
-                                                    if hidden.get() {
-                                                        view! {
-                                                            <p
-                                                                class="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-stone-100 px-3 text-stone-400 [writing-mode:vertical-rl]"
-                                                                data-testid="practice-kanji-hidden"
-                                                            >
-                                                                "かくしています"
-                                                            </p>
-                                                        }
-                                                            .into_any()
-                                                    } else {
-                                                        view! {
-                                                            <p
-                                                                class="min-h-0 flex-1 font-serif text-5xl leading-tight font-bold [writing-mode:vertical-rl] md:text-6xl [@media(max-height:500px)]:text-3xl"
-                                                                data-testid="practice-kanji"
-                                                            >
-                                                                {kanji.clone()}
-                                                            </p>
-                                                        }
-                                                            .into_any()
-                                                    }
-                                                }
-                                            }
-                                            <button
-                                                class=format!("{} text-sm whitespace-nowrap", btn::SMALL)
-                                                aria-pressed=move || hidden.get().to_string()
-                                                on:click=move |_| hidden.update(|v| *v = !*v)
-                                            >
-                                                {move || if hidden.get() { "漢字を見る" } else { "漢字を隠す" }}
-                                            </button>
-                                        </div>
-                                    </div>
-                                }
-                            })
-                    }}
-                }
-                    .into_any()
-                canvas=view! {
-                    {move || {
-                        qid.track();
-                        let label = question.with_untracked(|x| x.as_ref().map(|x| format!("{}の練習欄", x.kanji)).unwrap_or_default());
-                        view! {
-                            <HandwritingCanvas
-                                ops=ops
-                                tool=tool
-                                width=Signal::derive(move || {
-                                    if tool.get() == Tool::Pen { settings().with(|s| s.pen_width.value()) } else { ERASER_WIDTH }
-                                })
-                                pen_only=Signal::derive(move || settings().with(|s| s.pen_only))
-                                on_change=move |o| set_ink(o, vec![])
-                                label=label
-                            />
-                        }
-                    }}
-                }
-                    .into_any()
-                nav=view! { {nav} }.into_any()
-            />
-        }
-        .into_any()
-    }
+                            }),
+                            pen_only: Signal::derive(move || settings().with(|s| s.pen_only)),
+                            on_change: Callback::new(move |o| set_ink(o, vec![])),
+                            label: Some(label),
+                            aspect: 1.0,
+                            guide: false,
+                            align_top: false,
+                        })
+                    })
+                }),
+                dyn_view(nav),
+            )
+        },
+        move || {
+            el("div")
+                .class("mx-auto max-w-2xl space-y-4 p-4")
+                .child(screen_header(Header {
+                    title: "練習".into(),
+                    back: Some("#/kanji"),
+                    children: Some(test_badge()),
+                    ..Default::default()
+                }))
+                .child(source_picker())
+                .child(el("p").class("text-stone-600").text(
+                    "練習する問題はありません。上で「すべての問題」を選ぶと、まだ間違えていない問題も練習できます。",
+                ))
+                .into()
+        },
+    )
 }

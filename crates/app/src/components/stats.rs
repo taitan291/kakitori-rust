@@ -1,6 +1,8 @@
 //! 統計の部品（漢字・英単語で共通。前の版の components/stats/*）
 
-use crate::reactive::{Rw, memo};
+use std::rc::Rc;
+
+use crate::reactive::{Callback, Rw, Signal, memo};
 use kakitori_core::config::WEAK_MIN_ATTEMPTS;
 use kakitori_core::format::format_rate;
 use kakitori_core::kanji::stats::KanjiItem;
@@ -11,12 +13,12 @@ use kakitori_core::progress::{
 };
 use kakitori_core::tally::Tally;
 use kakitori_core::vocab::stats::VocabItem;
-use leptos::prelude::*;
 
-use super::{CARD, ScreenHeader, TabBar, btn};
+use super::{CARD, Header, btn, screen_header, tab_bar};
+use crate::view::{El, View, dyn_view, el, event_target_checked, event_target_value, many};
 
 /// 統計の1行に出せるもの（漢字1字・英単語1語）
-pub trait HasStat: Clone + PartialEq + Send + Sync + 'static {
+pub trait HasStat: Clone + PartialEq + 'static {
     fn stat(&self) -> &StatItem;
 }
 
@@ -41,26 +43,27 @@ fn status_color(s: ItemStatus) -> &'static str {
     }
 }
 
-#[component]
-pub fn StatusDot(status: ItemStatus, #[prop(optional)] count: Option<usize>) -> impl IntoView {
-    view! {
-        <span class="inline-flex items-center gap-1 whitespace-nowrap">
-            <span class=format!("inline-block size-2.5 rounded-full {}", status_color(status))></span>
-            {status.label()}
-            {count
-                .map(|c| {
-                    view! {
-                        "\u{a0}"
-                        <span data-testid=format!("stats-{}", status.key())>{c}</span>
-                    }
-                })}
-        </span>
-    }
+pub fn status_dot(status: ItemStatus, count: Option<usize>) -> El {
+    el("span")
+        .class("inline-flex items-center gap-1 whitespace-nowrap")
+        .child(el("span").class(&format!(
+            "inline-block size-2.5 rounded-full {}",
+            status_color(status)
+        )))
+        .text(status.label())
+        .child(count.map(|c| {
+            many([
+                "\u{a0}".into(),
+                el("span")
+                    .attr("data-testid", &format!("stats-{}", status.key()))
+                    .text(&c.to_string())
+                    .into(),
+            ])
+        }))
 }
 
 /// 「覚えた／復習中／まだ」の帯（漢字・英単語の統計で共通）
-#[component]
-pub fn ProgressBar(progress: Progress, #[prop(optional)] thin: bool) -> impl IntoView {
+pub fn progress_bar(progress: Progress, thin: bool) -> El {
     let pct = move |n: usize| {
         if progress.total > 0 {
             format!("{}%", n as f64 / progress.total as f64 * 100.0)
@@ -68,142 +71,165 @@ pub fn ProgressBar(progress: Progress, #[prop(optional)] thin: bool) -> impl Int
             "0%".into()
         }
     };
-    view! {
-        <div
-            class=if thin {
-                "flex w-full overflow-hidden rounded-full bg-stone-200 h-2.5"
-            } else {
-                "flex w-full overflow-hidden rounded-full bg-stone-200 h-3.5"
-            }
-            role="img"
-            aria-label=format!("覚えた {}、復習中 {}、まだ {}", progress.known, progress.review, progress.fresh)
-        >
-            <div class="bg-emerald-600" style:width=pct(progress.known)></div>
-            <div class="bg-amber-500" style:width=pct(progress.review)></div>
-        </div>
-    }
+    el("div")
+        .class(if thin {
+            "flex w-full overflow-hidden rounded-full bg-stone-200 h-2.5"
+        } else {
+            "flex w-full overflow-hidden rounded-full bg-stone-200 h-3.5"
+        })
+        .attr("role", "img")
+        .attr(
+            "aria-label",
+            &format!(
+                "覚えた {}、復習中 {}、まだ {}",
+                progress.known, progress.review, progress.fresh
+            ),
+        )
+        .child(
+            el("div")
+                .class("bg-emerald-600")
+                .style("width", &pct(progress.known)),
+        )
+        .child(
+            el("div")
+                .class("bg-amber-500")
+                .style("width", &pct(progress.review)),
+        )
 }
 
-/// ○×の履歴（新しいものを右に、最後の max 個）
-#[component]
-pub fn HistoryMarks(history: Vec<bool>, #[prop(default = 8)] max: usize) -> impl IntoView {
-    let shown: Vec<bool> = history[history.len().saturating_sub(max)..].to_vec();
+/// ○×の履歴（新しいものを右に、最後の 8 個）
+pub fn history_marks(history: &[bool]) -> El {
+    let shown = &history[history.len().saturating_sub(8)..];
     let text: String = shown.iter().map(|h| if *h { '○' } else { '×' }).collect();
-    view! {
-        <span class="font-mono text-sm tracking-tight whitespace-nowrap" aria-label=format!("最近の結果 {text}")>
-            {shown
-                .into_iter()
+    el("span")
+        .class("font-mono text-sm tracking-tight whitespace-nowrap")
+        .attr("aria-label", &format!("最近の結果 {text}"))
+        .children(
+            shown
+                .iter()
                 .map(|h| {
-                    view! { <span class=if h { "text-emerald-700" } else { "text-red-700" }>{if h { "○" } else { "×" }}</span> }
+                    el("span")
+                        .class(if *h {
+                            "text-emerald-700"
+                        } else {
+                            "text-red-700"
+                        })
+                        .text(if *h { "○" } else { "×" })
+                        .into()
                 })
-                .collect_view()}
-        </span>
-    }
+                .collect(),
+        )
 }
 
 /// 統計の1行（字・単語、○×の履歴、正答率）。スマホでも横にはみ出さない
-#[component]
-pub fn ItemRow<T: HasStat>(
-    item: T,
-    label: fn(&T) -> AnyView,
-    #[prop(optional)] show_status: bool,
-) -> impl IntoView {
-    let s = item.stat().clone();
-    view! {
-        <span class="min-w-0 flex-1">{label(&item)}</span>
-        {if s.total > 0 {
-            view! {
-                <span class="flex shrink-0 flex-col items-end gap-0.5">
-                    <HistoryMarks history=s.history.clone() />
-                    <span class="text-xs text-stone-500">
-                        {show_status.then(|| view! { <StatusDot status=s.status />"・" })}
-                        {format!("{}（{}/{}）", format_rate(s.rate), s.correct, s.total)}
-                    </span>
-                </span>
-            }
-                .into_any()
+pub fn item_row<T: HasStat>(item: &T, label: fn(&T) -> View, show_status: bool) -> View {
+    let s = item.stat();
+    many([
+        el("span").class("min-w-0 flex-1").child(label(item)).into(),
+        if s.total > 0 {
+            el("span")
+                .class("flex shrink-0 flex-col items-end gap-0.5")
+                .child(history_marks(&s.history))
+                .child(
+                    el("span")
+                        .class("text-xs text-stone-500")
+                        .child(
+                            show_status
+                                .then(|| many([status_dot(s.status, None).into(), "・".into()])),
+                        )
+                        .text(&format!(
+                            "{}（{}/{}）",
+                            format_rate(s.rate),
+                            s.correct,
+                            s.total
+                        )),
+                )
+                .into()
         } else if show_status {
-            view! {
-                <span class="shrink-0 text-xs text-stone-500">
-                    <StatusDot status=s.status />
-                </span>
-            }
-                .into_any()
+            el("span")
+                .class("shrink-0 text-xs text-stone-500")
+                .child(status_dot(s.status, None))
+                .into()
         } else {
-            ().into_any()
-        }}
-    }
+            View::None
+        },
+    ])
 }
 
 /// 回ごと（英単語は小テストごと）の「覚えた」の帯。押すとその回で出題する
-#[component]
-pub fn GroupProgress(
+pub fn group_progress(
     title: String,
-    #[prop(into)] sections: Signal<Vec<GroupSection>>,
-    /// 行を押したときの説明（例: 押すとその回で出題）
+    sections: Signal<Vec<GroupSection>>,
+    // 行を押したときの説明（例: 押すとその回で出題）
     hint: String,
-    #[prop(into)] on_pick: Callback<GroupRow>,
-) -> impl IntoView {
-    view! {
-        <section class=format!("{CARD} space-y-2") data-testid="stats-groups">
-            <h2 class="flex items-baseline justify-between font-bold">
-                {title} <span class="text-xs font-normal text-stone-500">{hint}</span>
-            </h2>
-            {move || {
-                let secs = sections.get();
-                if secs.is_empty() {
-                    return view! { <p class="text-stone-500">"範囲に問題がありません"</p> }.into_any();
-                }
-                secs.into_iter()
-                    .map(|s| {
-                        view! {
-                            {s.title.map(|t| view! { <h3 class="pt-1 text-sm font-bold text-stone-600">{t}</h3> })}
-                            <ul>
-                                {s
-                                    .rows
-                                    .into_iter()
-                                    .map(|r| {
-                                        let p = r.progress;
-                                        let r2 = r.clone();
-                                        view! {
-                                            <li>
-                                                <button
-                                                    class="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-left hover:bg-stone-50"
-                                                    on:click=move |_| on_pick.run(r2.clone())
-                                                    data-testid="group-row"
-                                                >
-                                                    <span class="w-24 shrink-0 leading-tight sm:w-36">
-                                                        {r.label} {r.sub.map(|s| view! { <span class="block text-xs text-stone-500">{s}</span> })}
-                                                    </span>
-                                                    <span class="min-w-0 flex-1">
-                                                        <ProgressBar progress=p thin=true />
-                                                    </span>
-                                                    <span class="w-14 shrink-0 text-right text-sm text-stone-600">
-                                                        {format!("{}/{}", p.known, p.total)}
-                                                    </span>
-                                                </button>
-                                            </li>
-                                        }
-                                    })
-                                    .collect_view()}
-                            </ul>
-                        }
-                    })
-                    .collect_view()
-                    .into_any()
-            }}
-        </section>
-    }
+    on_pick: Callback<GroupRow>,
+) -> View {
+    el("section")
+        .class(&format!("{CARD} space-y-2"))
+        .attr("data-testid", "stats-groups")
+        .child(
+            el("h2")
+                .class("flex items-baseline justify-between font-bold")
+                .text(&title)
+                .child(el("span").class("text-xs font-normal text-stone-500").text(&hint)),
+        )
+        .dyn_view(move || {
+            let secs = sections.get();
+            if secs.is_empty() {
+                return el("p").class("text-stone-500").text("範囲に問題がありません").into();
+            }
+            many(secs.into_iter().map(|s| {
+                many([
+                    s.title
+                        .map(|t| el("h3").class("pt-1 text-sm font-bold text-stone-600").text(&t))
+                        .into(),
+                    el("ul")
+                        .children(
+                            s.rows
+                                .into_iter()
+                                .map(|r| {
+                                    let p = r.progress;
+                                    let r2 = r.clone();
+                                    let cb = on_pick.clone();
+                                    el("li")
+                                        .child(
+                                            el("button")
+                                                .class("flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-left hover:bg-stone-50")
+                                                .on("click", move |_| cb.run(r2.clone()))
+                                                .attr("data-testid", "group-row")
+                                                .child(
+                                                    el("span")
+                                                        .class("w-24 shrink-0 leading-tight sm:w-36")
+                                                        .text(&r.label)
+                                                        .child(r.sub.map(|s| {
+                                                            el("span").class("block text-xs text-stone-500").text(&s)
+                                                        })),
+                                                )
+                                                .child(el("span").class("min-w-0 flex-1").child(progress_bar(p, true)))
+                                                .child(
+                                                    el("span")
+                                                        .class("w-14 shrink-0 text-right text-sm text-stone-600")
+                                                        .text(&format!("{}/{}", p.known, p.total)),
+                                                ),
+                                        )
+                                        .into()
+                                })
+                                .collect(),
+                        )
+                        .into(),
+                ])
+            }))
+        })
+        .into()
 }
 
 /// 夜ごとの推移（勉強した夜だけを並べる。日の間隔は使わない）
-#[component]
-pub fn NightChart(#[prop(into)] nights: Signal<Vec<Night>>, unit: &'static str) -> impl IntoView {
-    move || {
+pub fn night_chart(nights: Signal<Vec<Night>>, unit: &'static str) -> View {
+    dyn_view(move || {
         let nights = nights.get();
         let max = nights.iter().map(|n| n.total).max().unwrap_or(0).max(1) as f64;
         let now = now_ms();
-        let body = if let Some(last) = nights.last().cloned() {
+        let body: View = if let Some(last) = nights.last().cloned() {
             let gained = format!(
                 "{} {}{}{unit} 覚えた",
                 if nights.len() > 1 {
@@ -214,124 +240,191 @@ pub fn NightChart(#[prop(into)] nights: Signal<Vec<Night>>, unit: &'static str) 
                 if last.gained >= 0 { "+" } else { "" },
                 last.gained
             );
-            view! {
-                <div class="flex h-28 items-end gap-2">
-                    {nights
-                        .iter()
-                        .map(|n| {
-                            let label = night_label(&n.date, now);
-                            view! {
-                                <div
-                                    class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-                                    aria-label=format!("{label} {}{unit}中 {}{unit}正解", n.total, n.correct)
-                                    role="img"
-                                >
-                                    <span class="text-xs text-stone-500">{format!("{}/{}", n.correct, n.total)}</span>
-                                    <div
-                                        class="flex w-full max-w-12 flex-col justify-end overflow-hidden rounded-t-md bg-red-200"
-                                        style:height=format!("{}%", n.total as f64 / max * 100.0)
-                                    >
-                                        <div
-                                            class="bg-emerald-600"
-                                            style:height=format!(
-                                                "{}%",
-                                                if n.total > 0 { n.correct as f64 / n.total as f64 * 100.0 } else { 0.0 },
-                                            )
-                                        ></div>
-                                    </div>
-                                    <span class="text-xs text-stone-600">{label.clone()}</span>
-                                </div>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-                <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    <span class="inline-flex items-center gap-1">
-                        <span class="inline-block size-2.5 rounded-full bg-emerald-600"></span>
-                        "○"
-                    </span>
-                    <span class="inline-flex items-center gap-1">
-                        <span class="inline-block size-2.5 rounded-full bg-red-200"></span>
-                        "×"
-                    </span>
-                    <span class="text-stone-700" data-testid="stats-gained">
-                        {gained}
-                    </span>
-                </p>
-            }
-                .into_any()
+            many([
+                el("div")
+                    .class("flex h-28 items-end gap-2")
+                    .children(
+                        nights
+                            .iter()
+                            .map(|n| {
+                                let label = night_label(&n.date, now);
+                                el("div")
+                                    .class("flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1")
+                                    .attr(
+                                        "aria-label",
+                                        &format!("{label} {}{unit}中 {}{unit}正解", n.total, n.correct),
+                                    )
+                                    .attr("role", "img")
+                                    .child(
+                                        el("span")
+                                            .class("text-xs text-stone-500")
+                                            .text(&format!("{}/{}", n.correct, n.total)),
+                                    )
+                                    .child(
+                                        el("div")
+                                            .class("flex w-full max-w-12 flex-col justify-end overflow-hidden rounded-t-md bg-red-200")
+                                            .style("height", &format!("{}%", n.total as f64 / max * 100.0))
+                                            .child(el("div").class("bg-emerald-600").style(
+                                                "height",
+                                                &format!(
+                                                    "{}%",
+                                                    if n.total > 0 {
+                                                        n.correct as f64 / n.total as f64 * 100.0
+                                                    } else {
+                                                        0.0
+                                                    },
+                                                ),
+                                            )),
+                                    )
+                                    .child(el("span").class("text-xs text-stone-600").text(&label))
+                                    .into()
+                            })
+                            .collect(),
+                    )
+                    .into(),
+                el("p")
+                    .class("flex flex-wrap items-center gap-x-4 gap-y-1 text-sm")
+                    .child(
+                        el("span")
+                            .class("inline-flex items-center gap-1")
+                            .child(el("span").class("inline-block size-2.5 rounded-full bg-emerald-600"))
+                            .text("○"),
+                    )
+                    .child(
+                        el("span")
+                            .class("inline-flex items-center gap-1")
+                            .child(el("span").class("inline-block size-2.5 rounded-full bg-red-200"))
+                            .text("×"),
+                    )
+                    .child(
+                        el("span")
+                            .class("text-stone-700")
+                            .attr("data-testid", "stats-gained")
+                            .text(&gained),
+                    )
+                    .into(),
+            ])
         } else {
-            view! { <p class="text-stone-500">"まだ記録がありません"</p> }.into_any()
+            el("p")
+                .class("text-stone-500")
+                .text("まだ記録がありません")
+                .into()
         };
-        view! {
-            <section class=format!("{CARD} space-y-2") data-testid="stats-nights">
-                <h2 class="flex items-baseline justify-between font-bold">
-                    "夜ごと" <span class="text-xs font-normal text-stone-500">"勉強した夜だけ・夜中の4時までは前の夜"</span>
-                </h2>
-                {body}
-            </section>
-        }
-    }
+        el("section")
+            .class(&format!("{CARD} space-y-2"))
+            .attr("data-testid", "stats-nights")
+            .child(
+                el("h2")
+                    .class("flex items-baseline justify-between font-bold")
+                    .text("夜ごと")
+                    .child(
+                        el("span")
+                            .class("text-xs font-normal text-stone-500")
+                            .text("勉強した夜だけ・夜中の4時までは前の夜"),
+                    ),
+            )
+            .child(body)
+            .into()
+    })
 }
 
 /// 統計の一番上の要約: 範囲の中で覚えた数と「覚えた／復習中／まだ」の帯
-#[component]
-pub fn ProgressSummary(
-    #[prop(into)] progress: Signal<Progress>,
+pub fn progress_summary(
+    progress: Signal<Progress>,
     unit: &'static str,
-    #[prop(into)] answered: Signal<Tally>,
-    #[prop(optional, into)] actions: Option<ViewFn>,
-) -> impl IntoView {
-    view! {
-        <section class=format!("{CARD} space-y-2") data-testid="stats-summary">
-            {move || {
-                let p = progress.get();
-                let a = answered.get();
-                view! {
-                    <p class="text-sm text-stone-500">{format!("範囲 {}{unit}", p.total)}</p>
-                    <p class="text-3xl font-bold">
-                        {p.known}
-                        <span class="text-base font-normal text-stone-600">
-                            {format!("{unit} 覚えた")}
-                            {(p.total > 0).then(|| format!("（{}）", format_rate(p.known as f64 / p.total as f64)))}
-                        </span>
-                    </p>
-                    <ProgressBar progress=p />
-                    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                        <StatusDot status=ItemStatus::Known count=p.known />
-                        <StatusDot status=ItemStatus::Review count=p.review />
-                        <StatusDot status=ItemStatus::Fresh count=p.fresh />
-                    </p>
-                    <p class="text-sm text-stone-500">
-                        "これまで " <span data-testid="stats-answered">{a.total}</span> " 回解答・正答率 "
-                        <span data-testid="stats-rate">{if a.total > 0 { format_rate(a.rate) } else { "—".into() }}</span>
-                    </p>
-                }
-            }}
-            {actions.map(|a| view! { <div class="flex flex-col gap-2 pt-1">{move || a.run()}</div> })}
-        </section>
-    }
+    answered: Signal<Tally>,
+    actions: Option<Rc<dyn Fn() -> View>>,
+) -> View {
+    el("section")
+        .class(&format!("{CARD} space-y-2"))
+        .attr("data-testid", "stats-summary")
+        .dyn_view(move || {
+            let p = progress.get();
+            let a = answered.get();
+            many([
+                el("p")
+                    .class("text-sm text-stone-500")
+                    .text(&format!("範囲 {}{unit}", p.total))
+                    .into(),
+                el("p")
+                    .class("text-3xl font-bold")
+                    .text(&p.known.to_string())
+                    .child(
+                        el("span")
+                            .class("text-base font-normal text-stone-600")
+                            .text(&format!("{unit} 覚えた"))
+                            .child((p.total > 0).then(|| {
+                                format!("（{}）", format_rate(p.known as f64 / p.total as f64))
+                            })),
+                    )
+                    .into(),
+                progress_bar(p, false).into(),
+                el("p")
+                    .class("flex flex-wrap gap-x-4 gap-y-1 text-sm")
+                    .child(status_dot(ItemStatus::Known, Some(p.known)))
+                    .child(status_dot(ItemStatus::Review, Some(p.review)))
+                    .child(status_dot(ItemStatus::Fresh, Some(p.fresh)))
+                    .into(),
+                el("p")
+                    .class("text-sm text-stone-500")
+                    .text("これまで ")
+                    .child(
+                        el("span")
+                            .attr("data-testid", "stats-answered")
+                            .text(&a.total.to_string()),
+                    )
+                    .text(" 回解答・正答率 ")
+                    .child(
+                        el("span")
+                            .attr("data-testid", "stats-rate")
+                            .text(&if a.total > 0 {
+                                format_rate(a.rate)
+                            } else {
+                                "—".into()
+                            }),
+                    )
+                    .into(),
+            ])
+        })
+        .child(actions.map(|a| {
+            el("div")
+                .class("flex flex-col gap-2 pt-1")
+                .dyn_view(move || a())
+        }))
+        .into()
+}
+
+/// 苦手の一覧の設定
+pub struct WeakPanel<T: HasStat> {
+    pub items: Signal<Vec<T>>,
+    pub label: fn(&T) -> View,
+    /// 何と呼ぶか（漢字・単語）
+    pub noun: &'static str,
+    /// まとめに出すときの件数。指定しなければ全部を、選べる形で出す
+    pub limit: Option<usize>,
+    /// 出題のボタンの言葉（出題・小テスト）
+    pub start_verb: &'static str,
+    pub on_start: Callback<Vec<String>>,
+    pub on_practice: Callback<Vec<String>>,
+    pub on_more: Option<Callback<()>>,
 }
 
 /// 苦手（最後が×のものを先に）。まとめでは上の数件だけ、苦手のタブでは全部を選んで出題・練習できる
-#[component]
-pub fn WeakPanel<T: HasStat>(
-    #[prop(into)] items: Signal<Vec<T>>,
-    label: fn(&T) -> AnyView,
-    /// 何と呼ぶか（漢字・単語）
-    noun: &'static str,
-    /// まとめに出すときの件数。指定しなければ全部を、選べる形で出す
-    #[prop(optional)]
-    limit: Option<usize>,
-    /// 出題のボタンの言葉（出題・小テスト）
-    start_verb: &'static str,
-    #[prop(into)] on_start: Callback<Vec<String>>,
-    #[prop(into)] on_practice: Callback<Vec<String>>,
-    #[prop(optional, into)] on_more: Option<Callback<()>>,
-) -> impl IntoView {
+pub fn weak_panel<T: HasStat>(p: WeakPanel<T>) -> View {
+    let WeakPanel {
+        items,
+        label,
+        noun,
+        limit,
+        start_verb,
+        on_start,
+        on_practice,
+        on_more,
+    } = p;
     let selectable = limit.is_none();
+    let i1 = items.clone();
     let shown = memo(move || {
-        items.with(|i| match limit {
+        i1.with(|i| match limit {
             Some(l) => i.iter().take(l).cloned().collect::<Vec<T>>(),
             None => i.clone(),
         })
@@ -344,139 +437,155 @@ pub fn WeakPanel<T: HasStat>(
             shown.with(|s| s.iter().map(|x| x.stat().id.clone()).collect())
         }
     });
-    view! {
-        <section class=format!("{CARD} space-y-2") data-testid="stats-weak">
-            <h2 class="flex items-baseline justify-between font-bold">
-                {format!("苦手な{noun}")}
-                <span class="text-xs font-normal text-stone-500">{move || format!("{}件・最後が×を先に", items.with(Vec::len))}</span>
-            </h2>
-            {move || {
-                if items.with(Vec::is_empty) {
-                    return view! {
-                        <p class="text-stone-500">
-                            {format!(
-                                "苦手な{noun}はまだありません。{WEAK_MIN_ATTEMPTS}回以上解いて、一度でも間違えた{noun}がここに並びます。",
-                            )}
-                        </p>
-                    }
-                        .into_any();
-                }
-                view! {
-                    {selectable
-                        .then(|| {
-                            view! {
-                                <div class="flex flex-wrap gap-2">
-                                    <button
-                                        class=btn::SMALL
-                                        on:click=move |_| selected.set(items.with_untracked(|i| i.iter().map(|s| s.stat().id.clone()).collect()))
-                                    >
-                                        "全部選ぶ"
-                                    </button>
-                                    <button class=btn::SMALL on:click=move |_| selected.set(Vec::new())>
-                                        "選択を外す"
-                                    </button>
-                                </div>
-                            }
-                        })}
-                    <ul class="divide-y divide-stone-100" data-testid="weak-list">
-                        {shown
+    let i2 = items.clone();
+    el("section")
+        .class(&format!("{CARD} space-y-2"))
+        .attr("data-testid", "stats-weak")
+        .child(
+            el("h2")
+                .class("flex items-baseline justify-between font-bold")
+                .text(&format!("苦手な{noun}"))
+                .child(
+                    el("span")
+                        .class("text-xs font-normal text-stone-500")
+                        .dyn_text(move || format!("{}件・最後が×を先に", i2.with(Vec::len))),
+                ),
+        )
+        .dyn_view(move || {
+            if items.with(Vec::is_empty) {
+                return el("p")
+                    .class("text-stone-500")
+                    .text(&format!(
+                        "苦手な{noun}はまだありません。{WEAK_MIN_ATTEMPTS}回以上解いて、一度でも間違えた{noun}がここに並びます。",
+                    ))
+                    .into();
+            }
+            let (i3, i4) = (items.clone(), items.clone());
+            let (on_start, on_practice, on_more) = (on_start.clone(), on_practice.clone(), on_more.clone());
+            many([
+                selectable
+                    .then(|| {
+                        el("div")
+                            .class("flex flex-wrap gap-2")
+                            .child(
+                                el("button")
+                                    .class(btn::SMALL)
+                                    .on("click", move |_| {
+                                        selected.set(i3.with_untracked(|i| {
+                                            i.iter().map(|s| s.stat().id.clone()).collect()
+                                        }))
+                                    })
+                                    .text("全部選ぶ"),
+                            )
+                            .child(
+                                el("button")
+                                    .class(btn::SMALL)
+                                    .on("click", move |_| selected.set(Vec::new()))
+                                    .text("選択を外す"),
+                            )
+                    })
+                    .into(),
+                el("ul")
+                    .class("divide-y divide-stone-100")
+                    .attr("data-testid", "weak-list")
+                    .children(
+                        shown
                             .get()
                             .into_iter()
                             .map(|s| {
                                 let id = s.stat().id.clone();
                                 if selectable {
                                     let id2 = id.clone();
-                                    view! {
-                                        <li>
-                                            <label class="flex min-h-12 items-center gap-3 py-1.5">
-                                                <input
-                                                    type="checkbox"
-                                                    class="size-5 shrink-0"
-                                                    value=id.clone()
-                                                    prop:checked=move || selected.with(|v| v.contains(&id))
-                                                    on:change=move |e| {
-                                                        let on = event_target_checked(&e);
-                                                        selected
-                                                            .update(|v| {
+                                    el("li")
+                                        .child(
+                                            el("label")
+                                                .class("flex min-h-12 items-center gap-3 py-1.5")
+                                                .child(
+                                                    el("input")
+                                                        .attr("type", "checkbox")
+                                                        .class("size-5 shrink-0")
+                                                        .attr("value", &id)
+                                                        .dyn_prop_bool("checked", move || {
+                                                            selected.with(|v| v.contains(&id))
+                                                        })
+                                                        .on("change", move |e| {
+                                                            let on = event_target_checked(&e);
+                                                            selected.update(|v| {
                                                                 v.retain(|x| *x != id2);
                                                                 if on {
                                                                     v.push(id2.clone());
                                                                 }
                                                             });
-                                                    }
-                                                />
-                                                <ItemRow item=s label=label />
-                                            </label>
-                                        </li>
-                                    }
-                                        .into_any()
+                                                        }),
+                                                )
+                                                .child(item_row(&s, label, false)),
+                                        )
+                                        .into()
                                 } else {
-                                    view! {
-                                        <li>
-                                            <div class="flex min-h-12 items-center gap-3 py-1.5">
-                                                <ItemRow item=s label=label />
-                                            </div>
-                                        </li>
-                                    }
-                                        .into_any()
+                                    el("li")
+                                        .child(
+                                            el("div")
+                                                .class("flex min-h-12 items-center gap-3 py-1.5")
+                                                .child(item_row(&s, label, false)),
+                                        )
+                                        .into()
                                 }
                             })
-                            .collect_view()}
-                    </ul>
-                    {move || {
-                        let more = items.with(Vec::len).saturating_sub(shown.with(Vec::len));
-                        on_more
-                            .filter(|_| more > 0)
-                            .map(|f| {
-                                view! {
-                                    <button class="text-sm underline" on:click=move |_| f.run(())>
-                                        {format!("ほかの {more} 件も見る")}
-                                    </button>
-                                }
-                            })
-                    }}
-                    <div class="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
-                        <button
-                            class=btn::PRIMARY
-                            disabled=move || targets.with(Vec::is_empty)
-                            on:click=move |_| on_start.run(targets.get_untracked())
-                        >
-                            {move || {
+                            .collect(),
+                    )
+                    .into(),
+                dyn_view(move || {
+                    let more = i4.with(Vec::len).saturating_sub(shown.with(Vec::len));
+                    on_more
+                        .clone()
+                        .filter(|_| more > 0)
+                        .map(|f| {
+                            el("button")
+                                .class("text-sm underline")
+                                .on("click", move |_| f.run(()))
+                                .text(&format!("ほかの {more} 件も見る"))
+                        })
+                        .into()
+                }),
+                el("div")
+                    .class("flex flex-col gap-2 sm:flex-row-reverse sm:justify-start")
+                    .child(
+                        el("button")
+                            .class(btn::PRIMARY)
+                            .dyn_bool_attr("disabled", move || targets.with(Vec::is_empty))
+                            .on("click", move |_| on_start.run(targets.get_untracked()))
+                            .dyn_text(move || {
                                 if selectable {
                                     format!("選んだ {} 件で{start_verb}", targets.with(Vec::len))
                                 } else {
                                     format!("この苦手で{start_verb}")
                                 }
-                            }}
-                        </button>
-                        <button
-                            class=btn::SECONDARY
-                            disabled=move || targets.with(Vec::is_empty)
-                            on:click=move |_| on_practice.run(targets.get_untracked())
-                        >
-                            "練習する"
-                        </button>
-                    </div>
-                }
-                    .into_any()
-            }}
-        </section>
-    }
+                            }),
+                    )
+                    .child(
+                        el("button")
+                            .class(btn::SECONDARY)
+                            .dyn_bool_attr("disabled", move || targets.with(Vec::is_empty))
+                            .on("click", move |_| on_practice.run(targets.get_untracked()))
+                            .text("練習する"),
+                    )
+                    .into(),
+            ])
+        })
+        .into()
 }
 
 /// 1つずつの一覧（範囲のすべて。回・状態・文字で絞り、並べ替える）
-#[component]
-pub fn ItemBrowser<T: HasStat>(
-    #[prop(into)] items: Signal<Vec<T>>,
-    label: fn(&T) -> AnyView,
-    /// 回（小テスト）で絞るための区切り
-    #[prop(into)]
+pub fn item_browser<T: HasStat>(
+    items: Signal<Vec<T>>,
+    label: fn(&T) -> View,
+    // 回（小テスト）で絞るための区切り
     sections: Signal<Vec<GroupSection>>,
-    /// 回の呼び名（回・小テスト）
+    // 回の呼び名（回・小テスト）
     group_noun: &'static str,
     matches: fn(&T, &str) -> bool,
     placeholder: &'static str,
-) -> impl IntoView {
+) -> View {
     const PAGE: usize = 200;
     const SELECT: &str = "min-h-11 rounded-lg border border-stone-300 bg-white px-2 text-base";
     let group = Rw::new(String::new());
@@ -486,10 +595,11 @@ pub fn ItemBrowser<T: HasStat>(
     let reverse = Rw::new(false);
     let limit = Rw::new(PAGE);
 
+    let (s1, i1) = (sections.clone(), items.clone());
     let shown = memo(move || {
         let g = group.get();
         let ids: Option<std::collections::HashSet<String>> = (!g.is_empty()).then(|| {
-            sections.with(|ss| {
+            s1.with(|ss| {
                 ss.iter()
                     .flat_map(|s| &s.rows)
                     .find(|r| r.key == g)
@@ -500,7 +610,7 @@ pub fn ItemBrowser<T: HasStat>(
         let st = status.get();
         let q = query.get();
         let q = q.trim();
-        let filtered: Vec<T> = items.with(|list| {
+        let filtered: Vec<T> = i1.with(|list| {
             list.iter()
                 .filter(|s| {
                     ids.as_ref().is_none_or(|ids| ids.contains(&s.stat().id))
@@ -520,136 +630,161 @@ pub fn ItemBrowser<T: HasStat>(
         (ItemSortKey::Wrong, "wrong", "×の多い順"),
         (ItemSortKey::Total, "total", "解いた回数の多い順"),
     ];
+    let statuses = [ItemStatus::Known, ItemStatus::Review, ItemStatus::Fresh];
 
-    view! {
-        <section class=format!("{CARD} space-y-3") data-testid="stats-items">
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <select
-                    class=SELECT
-                    aria-label=format!("{group_noun}で絞り込む")
-                    prop:value=move || group.get()
-                    on:change=move |e| group.set(event_target_value(&e))
-                >
-                    <option value="">{format!("すべての{group_noun}")}</option>
-                    {move || {
-                        sections
-                            .get()
-                            .into_iter()
-                            .map(|s| {
-                                let opts = s
-                                    .rows
-                                    .iter()
-                                    .map(|r| view! { <option value=r.key.clone()>{r.label.clone()}</option> })
-                                    .collect_view();
+    el("section")
+        .class(&format!("{CARD} space-y-3"))
+        .attr("data-testid", "stats-items")
+        .child(
+            el("div")
+                .class("grid grid-cols-2 gap-2 sm:grid-cols-4")
+                .child(
+                    el("select")
+                        .class(SELECT)
+                        .attr("aria-label", &format!("{group_noun}で絞り込む"))
+                        .on("change", move |e| group.set(event_target_value(&e)))
+                        .child(
+                            el("option")
+                                .attr("value", "")
+                                .text(&format!("すべての{group_noun}")),
+                        )
+                        .dyn_view(move || {
+                            many(sections.get().into_iter().map(|s| {
+                                let opts = many(s.rows.iter().map(|r| {
+                                    el("option").attr("value", &r.key).text(&r.label).into()
+                                }));
                                 match s.title {
-                                    Some(t) => view! { <optgroup label=t>{opts}</optgroup> }.into_any(),
-                                    None => opts.into_any(),
+                                    Some(t) => el("optgroup").attr("label", &t).child(opts).into(),
+                                    None => opts,
                                 }
-                            })
-                            .collect_view()
-                    }}
-                </select>
-                <select
-                    class=SELECT
-                    aria-label="状態で絞り込む"
-                    prop:value=move || status.get().map(|s| s.key()).unwrap_or("")
-                    on:change=move |e| {
-                        let v = event_target_value(&e);
-                        status
-                            .set(
-                                [ItemStatus::Known, ItemStatus::Review, ItemStatus::Fresh].into_iter().find(|s| s.key() == v),
-                            )
-                    }
-                >
-                    <option value="">"すべての状態"</option>
-                    {[ItemStatus::Known, ItemStatus::Review, ItemStatus::Fresh]
-                        .into_iter()
-                        .map(|k| view! { <option value=k.key()>{k.label()}</option> })
-                        .collect_view()}
-                </select>
-                <select
-                    class=SELECT
-                    aria-label="並べ替え"
-                    prop:value=move || sorts.iter().find(|s| s.0 == sort_key.get()).map(|s| s.1).unwrap_or("order")
-                    on:change=move |e| {
-                        let v = event_target_value(&e);
-                        if let Some(s) = sorts.iter().find(|s| s.1 == v) {
-                            sort_key.set(s.0)
-                        }
-                    }
-                >
-                    {sorts.iter().map(|(_, k, l)| view! { <option value=*k>{*l}</option> }).collect_view()}
-                </select>
-                <label class="flex min-h-11 items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        class="size-5"
-                        prop:checked=move || reverse.get()
-                        on:change=move |e| reverse.set(event_target_checked(&e))
-                    />
-                    "逆の順"
-                </label>
-            </div>
-            <input
-                type="search"
-                class="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3"
-                placeholder=placeholder
-                aria-label=placeholder
-                prop:value=move || query.get()
-                on:input=move |e| query.set(event_target_value(&e))
-            />
-            <p class="flex items-center gap-3 text-sm text-stone-500">
-                <span data-testid="filter-count">{move || format!("{} / {} 件", shown.with(Vec::len), items.with(Vec::len))}</span>
-                {move || {
+                            }))
+                        })
+                        .dyn_prop_str("value", move || group.get()),
+                )
+                .child(
+                    el("select")
+                        .class(SELECT)
+                        .attr("aria-label", "状態で絞り込む")
+                        .on("change", move |e| {
+                            let v = event_target_value(&e);
+                            status.set(statuses.into_iter().find(|s| s.key() == v))
+                        })
+                        .child(el("option").attr("value", "").text("すべての状態"))
+                        .children(
+                            statuses
+                                .into_iter()
+                                .map(|k| el("option").attr("value", k.key()).text(k.label()).into())
+                                .collect(),
+                        )
+                        .dyn_prop_str("value", move || {
+                            status.get().map(|s| s.key()).unwrap_or("").to_string()
+                        }),
+                )
+                .child(
+                    el("select")
+                        .class(SELECT)
+                        .attr("aria-label", "並べ替え")
+                        .on("change", move |e| {
+                            let v = event_target_value(&e);
+                            if let Some(s) = sorts.iter().find(|s| s.1 == v) {
+                                sort_key.set(s.0)
+                            }
+                        })
+                        .children(
+                            sorts
+                                .iter()
+                                .map(|(_, k, l)| el("option").attr("value", k).text(l).into())
+                                .collect(),
+                        )
+                        .dyn_prop_str("value", move || {
+                            sorts
+                                .iter()
+                                .find(|s| s.0 == sort_key.get())
+                                .map(|s| s.1)
+                                .unwrap_or("order")
+                                .to_string()
+                        }),
+                )
+                .child(
+                    el("label")
+                        .class("flex min-h-11 items-center gap-2 text-sm")
+                        .child(
+                            el("input")
+                                .attr("type", "checkbox")
+                                .class("size-5")
+                                .dyn_prop_bool("checked", move || reverse.get())
+                                .on("change", move |e| reverse.set(event_target_checked(&e))),
+                        )
+                        .text("逆の順"),
+                ),
+        )
+        .child(
+            el("input")
+                .attr("type", "search")
+                .class("min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3")
+                .attr("placeholder", placeholder)
+                .attr("aria-label", placeholder)
+                .dyn_prop_str("value", move || query.get())
+                .on("input", move |e| query.set(event_target_value(&e))),
+        )
+        .child(
+            el("p")
+                .class("flex items-center gap-3 text-sm text-stone-500")
+                .child(
+                    el("span")
+                        .attr("data-testid", "filter-count")
+                        .dyn_text(move || {
+                            format!("{} / {} 件", shown.with(Vec::len), items.with(Vec::len))
+                        }),
+                )
+                .dyn_view(move || {
                     filtered()
                         .then(|| {
-                            view! {
-                                <button
-                                    class="underline"
-                                    on:click=move |_| {
-                                        group.set(String::new());
-                                        status.set(None);
-                                        query.set(String::new());
-                                    }
-                                >
-                                    "絞り込みを外す"
-                                </button>
-                            }
+                            el("button")
+                                .class("underline")
+                                .on("click", move |_| {
+                                    group.set(String::new());
+                                    status.set(None);
+                                    query.set(String::new());
+                                })
+                                .text("絞り込みを外す")
                         })
-                }}
-            </p>
-            <ul class="divide-y divide-stone-100" data-testid="item-list">
-                {move || {
+                        .into()
+                }),
+        )
+        .child(
+            el("ul")
+                .class("divide-y divide-stone-100")
+                .attr("data-testid", "item-list")
+                .dyn_view(move || {
                     let list = shown.get();
                     if list.is_empty() {
-                        return view! { <li class="py-2 text-stone-500">"条件に合うものがありません"</li> }.into_any();
+                        return el("li")
+                            .class("py-2 text-stone-500")
+                            .text("条件に合うものがありません")
+                            .into();
                     }
-                    list.into_iter()
-                        .take(limit.get())
-                        .map(|s| {
-                            view! {
-                                <li class="flex min-h-12 items-center gap-3 py-1.5" data-testid="item-row">
-                                    <ItemRow item=s label=label show_status=true />
-                                </li>
-                            }
-                        })
-                        .collect_view()
-                        .into_any()
-                }}
-            </ul>
-            {move || {
-                let (n, l) = (shown.with(Vec::len), limit.get());
-                (n > l)
-                    .then(|| {
-                        view! {
-                            <button class="text-sm underline" on:click=move |_| limit.update(|x| *x += PAGE)>
-                                {format!("続きを見る（あと {} 件）", n - l)}
-                            </button>
-                        }
-                    })
-            }}
-        </section>
-    }
+                    many(list.into_iter().take(limit.get()).map(|s| {
+                        el("li")
+                            .class("flex min-h-12 items-center gap-3 py-1.5")
+                            .attr("data-testid", "item-row")
+                            .child(item_row(&s, label, true))
+                            .into()
+                    }))
+                }),
+        )
+        .dyn_view(move || {
+            let (n, l) = (shown.with(Vec::len), limit.get());
+            (n > l)
+                .then(|| {
+                    el("button")
+                        .class("text-sm underline")
+                        .on("click", move |_| limit.update(|x| *x += PAGE))
+                        .text(&format!("続きを見る（あと {} 件）", n - l))
+                })
+                .into()
+        })
+        .into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -659,150 +794,173 @@ enum Tab {
     Items,
 }
 
+/// 統計の画面の設定
+pub struct StatsView<T: HasStat> {
+    pub title: &'static str,
+    pub back: &'static str,
+    /// 題の横に出す範囲の印
+    pub badge: Option<View>,
+    /// 数え方（問・語）
+    pub unit: &'static str,
+    /// 何と呼ぶか（漢字・単語）
+    pub noun: &'static str,
+    /// 回の呼び名（回・小テスト・区切り）
+    pub group_noun: &'static str,
+    /// 出題のボタンの言葉（出題・小テスト）
+    pub start_verb: &'static str,
+    pub progress: Signal<ProgressIds>,
+    pub answered: Signal<Tally>,
+    pub nights: Signal<Vec<Night>>,
+    pub sections: Signal<Vec<GroupSection>>,
+    /// 範囲のすべて（問題の順）
+    pub items: Signal<Vec<T>>,
+    /// 苦手（並べ済み）
+    pub weak: Signal<Vec<T>>,
+    pub label: fn(&T) -> View,
+    pub matches: fn(&T, &str) -> bool,
+    pub placeholder: &'static str,
+    pub on_start: Callback<Vec<String>>,
+    pub on_review: Callback<()>,
+    pub on_practice: Callback<Vec<String>>,
+    /// まとめの最後に出すもの（英単語の100語ごと・モードごとなど）
+    pub extra: Option<Rc<dyn Fn() -> View>>,
+}
+
 /// 統計の画面（漢字・英単語で共通、2026-12-08〜）。タブは「まとめ／苦手／1つずつ」。
 /// まとめ: 範囲の要約（覚えた／復習中／まだ）・夜ごと・回ごと・苦手の上位。どこからでも出題できる
-#[component]
-pub fn StatsView<T: HasStat>(
-    title: &'static str,
-    back: &'static str,
-    /// 題の横に出す範囲の印
-    #[prop(optional)]
-    badge: Option<ViewFn>,
-    /// 数え方（問・語）
-    unit: &'static str,
-    /// 何と呼ぶか（漢字・単語）
-    noun: &'static str,
-    /// 回の呼び名（回・小テスト・区切り）
-    group_noun: &'static str,
-    /// 出題のボタンの言葉（出題・小テスト）
-    start_verb: &'static str,
-    #[prop(into)] progress: Signal<ProgressIds>,
-    #[prop(into)] answered: Signal<Tally>,
-    #[prop(into)] nights: Signal<Vec<Night>>,
-    #[prop(into)] sections: Signal<Vec<GroupSection>>,
-    /// 範囲のすべて（問題の順）
-    #[prop(into)]
-    items: Signal<Vec<T>>,
-    /// 苦手（並べ済み）
-    #[prop(into)]
-    weak: Signal<Vec<T>>,
-    label: fn(&T) -> AnyView,
-    matches: fn(&T, &str) -> bool,
-    placeholder: &'static str,
-    #[prop(into)] on_start: Callback<Vec<String>>,
-    #[prop(into)] on_review: Callback<()>,
-    #[prop(into)] on_practice: Callback<Vec<String>>,
-    /// まとめの最後に出すもの（英単語の100語ごと・モードごとなど）
-    #[prop(optional)]
-    extra: Option<ViewFn>,
-) -> impl IntoView {
+pub fn stats_view<T: HasStat>(p: StatsView<T>) -> View {
+    let StatsView {
+        title,
+        back,
+        badge,
+        unit,
+        noun,
+        group_noun,
+        start_verb,
+        progress,
+        answered,
+        nights,
+        sections,
+        items,
+        weak,
+        label,
+        matches,
+        placeholder,
+        on_start,
+        on_review,
+        on_practice,
+        extra,
+    } = p;
     let tab = Rw::new(Tab::Summary);
-    let badge = StoredValue::new(badge);
-    let extra = StoredValue::new(extra);
-    let pick = Callback::new(move |row: GroupRow| on_start.run(row.ids));
-    view! {
-        <div class="mx-auto max-w-4xl space-y-4 p-4 pb-16">
-            <ScreenHeader title=title.to_string() back=back>
-                {badge.with_value(|b| b.as_ref().map(|b| b.run()))}
-            </ScreenHeader>
-            <TabBar
-                tabs=vec![(Tab::Summary, "まとめ"), (Tab::Weak, "苦手"), (Tab::Items, "1つずつ")]
-                value=tab
-                on_change=move |k| tab.set(k)
-            />
-            {move || match tab.get() {
-                Tab::Summary => {
-                    let prog = Signal::derive(move || progress.with(|p| p.progress));
-                    view! {
-                        <div class="grid gap-4 md:grid-cols-2 md:items-start">
-                            <div class="space-y-4">
-                                <ProgressSummary
-                                    progress=prog
-                                    unit=unit
-                                    answered=answered
-                                    actions=move || {
-                                        let p = progress.get();
-                                        let fresh = p.progress.fresh;
-                                        let review = p.progress.review;
-                                        let fresh_ids = p.fresh.clone();
-                                        view! {
-                                            {(fresh > 0)
-                                                .then(|| {
-                                                    view! {
-                                                        <button
-                                                            class=btn::PRIMARY
-                                                            on:click=move |_| on_start.run(fresh_ids.clone())
-                                                        >
-                                                            {format!("まだの {fresh}{unit}で{start_verb}")}
-                                                        </button>
-                                                    }
-                                                })}
-                                            {(review > 0)
-                                                .then(|| {
-                                                    view! {
-                                                        <button
-                                                            class={if fresh > 0 { btn::SECONDARY } else { btn::PRIMARY }}
-                                                            on:click=move |_| on_review.run(())
-                                                        >
-                                                            {format!("復習中の {review}{unit}を復習")}
-                                                        </button>
-                                                    }
-                                                })}
-                                        }
-                                    }
-                                />
-                                <NightChart nights=nights unit=unit />
-                            </div>
-                            <div class="space-y-4">
-                                <GroupProgress
-                                    title=format!("{group_noun}ごと")
-                                    sections=sections
-                                    hint=format!("押すと{start_verb}")
-                                    on_pick=pick
-                                />
-                                <WeakPanel
-                                    items=weak
-                                    label=label
-                                    noun=noun
-                                    limit=5
-                                    start_verb=start_verb
-                                    on_start=on_start
-                                    on_practice=on_practice
-                                    on_more=move |_| tab.set(Tab::Weak)
-                                />
-                            </div>
-                        </div>
-                        {extra.with_value(|e| e.as_ref().map(|e| e.run()))}
-                    }
-                        .into_any()
-                }
-                Tab::Weak => {
-                    view! {
-                        <WeakPanel
-                            items=weak
-                            label=label
-                            noun=noun
-                            start_verb=start_verb
-                            on_start=on_start
-                            on_practice=on_practice
-                        />
-                    }
-                        .into_any()
-                }
-                Tab::Items => {
-                    view! {
-                        <ItemBrowser
-                            items=items
-                            label=label
-                            sections=sections
-                            group_noun=group_noun
-                            matches=matches
-                            placeholder=placeholder
-                        />
-                    }
-                        .into_any()
-                }
-            }}
-        </div>
-    }
+    let os = on_start.clone();
+    let pick = Callback::new(move |row: GroupRow| os.run(row.ids));
+    el("div")
+        .class("mx-auto max-w-4xl space-y-4 p-4 pb-16")
+        .child(screen_header(Header {
+            title: title.into(),
+            back: Some(back),
+            children: badge,
+            ..Default::default()
+        }))
+        .child(tab_bar(
+            vec![
+                (Tab::Summary, "まとめ"),
+                (Tab::Weak, "苦手"),
+                (Tab::Items, "1つずつ"),
+            ],
+            tab.into(),
+            Callback::new(move |k| tab.set(k)),
+        ))
+        .dyn_view(move || match tab.get() {
+            Tab::Summary => {
+                let p1 = progress.clone();
+                let prog = Signal::derive(move || p1.with(|p| p.progress));
+                let (p2, os, orv) = (progress.clone(), on_start.clone(), on_review.clone());
+                let actions: Rc<dyn Fn() -> View> = Rc::new(move || {
+                    let p = p2.get();
+                    let fresh = p.progress.fresh;
+                    let review = p.progress.review;
+                    let fresh_ids = p.fresh.clone();
+                    let (os, orv) = (os.clone(), orv.clone());
+                    many([
+                        (fresh > 0)
+                            .then(|| {
+                                el("button")
+                                    .class(btn::PRIMARY)
+                                    .on("click", move |_| os.run(fresh_ids.clone()))
+                                    .text(&format!("まだの {fresh}{unit}で{start_verb}"))
+                            })
+                            .into(),
+                        (review > 0)
+                            .then(|| {
+                                el("button")
+                                    .class(if fresh > 0 {
+                                        btn::SECONDARY
+                                    } else {
+                                        btn::PRIMARY
+                                    })
+                                    .on("click", move |_| orv.run(()))
+                                    .text(&format!("復習中の {review}{unit}を復習"))
+                            })
+                            .into(),
+                    ])
+                });
+                many([
+                    el("div")
+                        .class("grid gap-4 md:grid-cols-2 md:items-start")
+                        .child(
+                            el("div")
+                                .class("space-y-4")
+                                .child(progress_summary(
+                                    prog,
+                                    unit,
+                                    answered.clone(),
+                                    Some(actions),
+                                ))
+                                .child(night_chart(nights.clone(), unit)),
+                        )
+                        .child(
+                            el("div")
+                                .class("space-y-4")
+                                .child(group_progress(
+                                    format!("{group_noun}ごと"),
+                                    sections.clone(),
+                                    format!("押すと{start_verb}"),
+                                    pick.clone(),
+                                ))
+                                .child(weak_panel(WeakPanel {
+                                    items: weak.clone(),
+                                    label,
+                                    noun,
+                                    limit: Some(5),
+                                    start_verb,
+                                    on_start: on_start.clone(),
+                                    on_practice: on_practice.clone(),
+                                    on_more: Some(Callback::new(move |_| tab.set(Tab::Weak))),
+                                })),
+                        )
+                        .into(),
+                    extra.as_ref().map(|e| e()).into(),
+                ])
+            }
+            Tab::Weak => weak_panel(WeakPanel {
+                items: weak.clone(),
+                label,
+                noun,
+                limit: None,
+                start_verb,
+                on_start: on_start.clone(),
+                on_practice: on_practice.clone(),
+                on_more: None,
+            }),
+            Tab::Items => item_browser(
+                items.clone(),
+                label,
+                sections.clone(),
+                group_noun,
+                matches,
+                placeholder,
+            ),
+        })
+        .into()
 }

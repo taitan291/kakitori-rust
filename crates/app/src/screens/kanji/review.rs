@@ -1,6 +1,6 @@
 //! 復習の出題（仕様書 6.3）。連続正解の少ないもの、間違いの多いものを優先
 
-use crate::reactive::{Rw, memo};
+use crate::reactive::{Callback, Rw, Signal, memo};
 use std::collections::HashSet;
 
 use kakitori_core::format::format_remaining;
@@ -9,19 +9,18 @@ use kakitori_core::picker::{pick_review, resolve_count};
 use kakitori_core::random::MathRandom;
 use kakitori_core::review::ReviewEntry;
 use kakitori_core::types::{Mode, RangeSpec};
-use leptos::prelude::*;
 
-use super::TestBadge;
-use super::range_picker::RangePicker;
-use crate::components::quiz::CountPicker;
-use crate::components::{CARD, ScreenHeader, StartBar, btn};
+use super::range_picker::range_picker;
+use super::test_badge;
+use crate::components::quiz::count_picker;
+use crate::components::{CARD, Header, btn, screen_header, start_bar};
 use crate::state::kanji::{PlanKind, PracticePlan, Retry, history, practice_plan, questions};
 use crate::state::launcher::launcher;
 use crate::state::router::{Route, go};
 use crate::state::settings::settings;
+use crate::view::{View, dyn_text, dyn_view, el, many, show_else};
 
-#[component]
-pub fn ReviewScreen() -> impl IntoView {
+pub fn review_screen() -> View {
     let q = questions();
     let h = history();
     let wanted = Rw::new(settings().with_untracked(|s| s.last_count));
@@ -98,63 +97,125 @@ pub fn ReviewScreen() -> impl IntoView {
         }));
     };
 
-    view! {
-        <div class="mx-auto max-w-2xl space-y-6 p-4 pb-0">
-            <ScreenHeader title="復習する" back="#/kanji">
-                <TestBadge />
-            </ScreenHeader>
-            <section class=CARD>
-                <p class="mb-1">
-                    "復習リスト: "
-                    <strong>
-                        {move || if q.selected_tests.with(Option::is_some) { review_questions.with(Vec::len) } else { all_count.get() }}
-                    </strong> " 件"
-                </p>
-                {move || {
+    el("div")
+        .class("mx-auto max-w-2xl space-y-6 p-4 pb-0")
+        .child(screen_header(Header {
+            title: "復習する".into(),
+            back: Some("#/kanji"),
+            children: Some(test_badge()),
+            ..Default::default()
+        }))
+        .child(
+            el("section")
+                .class(CARD)
+                .child(
+                    el("p")
+                        .class("mb-1")
+                        .text("復習リスト: ")
+                        .child(el("strong").dyn_text(move || {
+                            if q.selected_tests.with(Option::is_some) {
+                                review_questions.with(Vec::len)
+                            } else {
+                                all_count.get()
+                            }
+                            .to_string()
+                        }))
+                        .text(" 件"),
+                )
+                .child(dyn_view(move || {
                     if breakdown.with(Vec::len) > 1 {
-                        view! {
-                            <p class="text-sm break-keep text-stone-500" data-testid="review-remaining">
-                                {format!("外れるまで {}", breakdown.with(|b| format_remaining(b)))}
-                            </p>
-                            <p class="mt-2 text-sm text-stone-500">
-                                {format!("別々の回で {} 回続けて正解すると、リストから外れます。", breakdown.with(Vec::len))}
-                            </p>
-                        }
-                            .into_any()
+                        many([
+                            el("p")
+                                .class("text-sm break-keep text-stone-500")
+                                .attr("data-testid", "review-remaining")
+                                .text(&format!(
+                                    "外れるまで {}",
+                                    breakdown.with(|b| format_remaining(b))
+                                ))
+                                .into(),
+                            el("p")
+                                .class("mt-2 text-sm text-stone-500")
+                                .text(&format!(
+                                    "別々の回で {} 回続けて正解すると、リストから外れます。",
+                                    breakdown.with(Vec::len)
+                                ))
+                                .into(),
+                        ])
                     } else {
-                        view! { <p class="mt-2 text-sm text-stone-500">"次に正解すると、リストから外れます。"</p> }.into_any()
+                        el("p")
+                            .class("mt-2 text-sm text-stone-500")
+                            .text("次に正解すると、リストから外れます。")
+                            .into()
                     }
-                }}
-                <a href="#/practice" class="mt-3 inline-block underline">
-                    "採点せずに、見ながら書いて練習する"
-                </a>
-            </section>
-            <Show
-                when=move || { all_count.get() > 0 }
-                fallback=|| view! { <p class="pb-4 text-stone-600">"復習する問題はありません。×が付いた問題がここに入ります。"</p> }
-            >
-                <section class=CARD>
-                    <h2 class="mb-3 text-lg font-bold">"復習する範囲"</h2>
-                    <RangePicker questions=review_questions range=range on_change=move |r| chosen.set(Some(r)) />
-                    <p class="mt-4 text-stone-600">
-                        {move || format!("範囲: {} ／ ", range.with(compact_range))} <strong data-testid="range-count">
-                            {move || entries.with(Vec::len)}
-                        </strong> " 問"
-                    </p>
-                </section>
-                <section class=CARD>
-                    <h2 class="mb-3 text-lg font-bold">"問題数"</h2>
-                    <CountPicker value=wanted max=Signal::derive(move || entries.with(Vec::len)) on_change=move |n| wanted.set(n) />
-                </section>
-                <StartBar>
-                    <button class=btn::SECONDARY disabled=move || count.get() == 0 on:click=move |_| practice_then_start()>
-                        "練習してから復習する"
-                    </button>
-                    <button class=btn::PRIMARY disabled=move || count.get() == 0 on:click=move |_| start()>
-                        {move || format!("{} 問で復習を始める", count.get())}
-                    </button>
-                </StartBar>
-            </Show>
-        </div>
-    }
+                }))
+                .child(
+                    el("a")
+                        .attr("href", "#/practice")
+                        .class("mt-3 inline-block underline")
+                        .text("採点せずに、見ながら書いて練習する"),
+                ),
+        )
+        .child(show_else(
+            move || all_count.get() > 0,
+            move || {
+                many([
+                    el("section")
+                        .class(CARD)
+                        .child(
+                            el("h2")
+                                .class("mb-3 text-lg font-bold")
+                                .text("復習する範囲"),
+                        )
+                        .child(range_picker(
+                            review_questions,
+                            range,
+                            Callback::new(move |r| chosen.set(Some(r))),
+                        ))
+                        .child(
+                            el("p")
+                                .class("mt-4 text-stone-600")
+                                .child(dyn_text(move || {
+                                    format!("範囲: {} ／ ", range.with(compact_range))
+                                }))
+                                .child(
+                                    el("strong")
+                                        .attr("data-testid", "range-count")
+                                        .dyn_text(move || entries.with(Vec::len).to_string()),
+                                )
+                                .text(" 問"),
+                        )
+                        .into(),
+                    el("section")
+                        .class(CARD)
+                        .child(el("h2").class("mb-3 text-lg font-bold").text("問題数"))
+                        .child(count_picker(
+                            wanted.into(),
+                            Signal::derive(move || entries.with(Vec::len)),
+                            Callback::new(move |n| wanted.set(n)),
+                        ))
+                        .into(),
+                    start_bar(many([
+                        el("button")
+                            .class(btn::SECONDARY)
+                            .dyn_bool_attr("disabled", move || count.get() == 0)
+                            .on("click", move |_| practice_then_start())
+                            .text("練習してから復習する")
+                            .into(),
+                        el("button")
+                            .class(btn::PRIMARY)
+                            .dyn_bool_attr("disabled", move || count.get() == 0)
+                            .on("click", move |_| start())
+                            .dyn_text(move || format!("{} 問で復習を始める", count.get()))
+                            .into(),
+                    ])),
+                ])
+            },
+            || {
+                el("p")
+                    .class("pb-4 text-stone-600")
+                    .text("復習する問題はありません。×が付いた問題がここに入ります。")
+                    .into()
+            },
+        ))
+        .into()
 }

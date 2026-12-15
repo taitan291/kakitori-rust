@@ -1,19 +1,20 @@
 //! 書いて答える画面（漢字・英単語の1問ずつの画面と、紙の小テスト）で共通の部分:
 //! 手書きの取り消し・やり直し、キー操作、「次／採点へ進む／答え合わせ」、未記入の確認、中断の確認
 
-use crate::reactive::{Mm, Rw, memo};
+use crate::reactive::{Mm, Rw, Signal, memo};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
-use leptos::prelude::*;
 
 use crate::components::quiz::MainButton;
-use crate::components::{Dialog, btn};
+use crate::components::{btn, dialog};
 use crate::dom::{InkShortcut, ink_shortcut, on_window_keydown, should_ignore_key};
 use crate::state::quiz::HwQuiz;
 use crate::state::router::{Route, go};
 use crate::state::settings::settings;
 use crate::state::spawn;
+use crate::view::{View, dyn_text, el, many};
 
 /// 書いている問題の手書きと「やり直し」の列（画面を離れたら消える）
 #[derive(Clone, Copy)]
@@ -102,8 +103,7 @@ impl Finish {
 
 /// 「書いていない問題があります」と「中断しますか？」。
 /// back_to_blank なら「戻って書く」で最初の未記入の問題へ移る（1問ずつの画面）
-#[component]
-pub fn FinishDialogs(finish: Finish, #[prop(optional)] back_to_blank: bool) -> impl IntoView {
+pub fn finish_dialogs(finish: Finish, back_to_blank: bool) -> View {
     let Finish {
         quiz,
         home,
@@ -112,94 +112,101 @@ pub fn FinishDialogs(finish: Finish, #[prop(optional)] back_to_blank: bool) -> i
         confirm_quit,
         ..
     } = finish;
-    view! {
-        <Dialog
-            open=confirm_blank
-            title="書いていない問題があります".to_string()
-            actions=move || {
-                view! {
-                    <button
-                        class=btn::SECONDARY
-                        on:click=move |_| {
+    many([
+        dialog(
+            move || confirm_blank.get(),
+            || "書いていない問題があります".to_string(),
+            Some(Rc::new(move || {
+                dyn_text(move || {
+                    format!(
+                        "{} が未記入です。このまま採点に進みますか？",
+                        blanks.with(|b| b
+                            .iter()
+                            .map(|i| format!("{}問目", i + 1))
+                            .collect::<Vec<_>>()
+                            .join("、")),
+                    )
+                })
+            })),
+            move || {
+                many([
+                    el("button")
+                        .class(btn::SECONDARY)
+                        .on("click", move |_| {
                             confirm_blank.set(false);
                             if back_to_blank {
-                                quiz.go_to(blanks.with_untracked(|b| b.first().copied().unwrap_or(0)) as isize);
+                                quiz.go_to(
+                                    blanks.with_untracked(|b| b.first().copied().unwrap_or(0))
+                                        as isize,
+                                );
                             }
-                        }
-                    >
-                        "戻って書く"
-                    </button>
-                    <button class=btn::PRIMARY on:click=move |_| finish.to_grading(true)>
-                        "採点へ進む"
-                    </button>
-                }
-            }
-        >
-            {move || {
-                format!(
-                    "{} が未記入です。このまま採点に進みますか？",
-                    blanks.with(|b| b.iter().map(|i| format!("{}問目", i + 1)).collect::<Vec<_>>().join("、")),
-                )
-            }}
-        </Dialog>
-        <QuitDialog
-            open=confirm_quit
-            on_discard=move || {
+                        })
+                        .text("戻って書く")
+                        .into(),
+                    el("button")
+                        .class(btn::PRIMARY)
+                        .on("click", move |_| finish.to_grading(true))
+                        .text("採点へ進む")
+                        .into(),
+                ])
+            },
+        ),
+        quit_dialog(
+            confirm_quit,
+            move || {
                 spawn(async move {
                     quiz.discard().await;
                     go(home, false);
                 })
-            }
-            on_suspend=move || {
+            },
+            move || {
                 spawn(async move {
                     quiz.suspend().await;
                     go(home, false);
                 })
-            }
-        />
-    }
+            },
+        ),
+    ])
 }
 
 /// 「中断しますか？」
-#[component]
-pub fn QuitDialog(
+pub fn quit_dialog(
     open: Rw<bool>,
-    on_discard: impl Fn() + Send + Sync + Copy + 'static,
-    on_suspend: impl Fn() + Send + Sync + Copy + 'static,
-) -> impl IntoView {
-    view! {
-        <Dialog
-            open=open
-            title="中断しますか？".to_string()
-            actions=move || {
-                view! {
-                    <button class=btn::SECONDARY on:click=move |_| open.set(false)>
-                        "続ける"
-                    </button>
-                    <button
-                        class=btn::DANGER
-                        on:click=move |_| {
-                            open.set(false);
-                            on_discard();
-                        }
-                    >
-                        "破棄する"
-                    </button>
-                    <button
-                        class=btn::PRIMARY
-                        on:click=move |_| {
-                            open.set(false);
-                            on_suspend();
-                        }
-                    >
-                        "あとで再開"
-                    </button>
-                }
-            }
-        >
-            "書いた内容は保存されているので、あとで続きから再開できます。破棄すると統計には記録されません。"
-        </Dialog>
-    }
+    on_discard: impl Fn() + Copy + 'static,
+    on_suspend: impl Fn() + Copy + 'static,
+) -> View {
+    dialog(
+        move || open.get(),
+        || "中断しますか？".to_string(),
+        Some(Rc::new(|| {
+            "書いた内容は保存されているので、あとで続きから再開できます。破棄すると統計には記録されません。".into()
+        })),
+        move || {
+            many([
+                el("button")
+                    .class(btn::SECONDARY)
+                    .on("click", move |_| open.set(false))
+                    .text("続ける")
+                    .into(),
+                el("button")
+                    .class(btn::DANGER)
+                    .on("click", move |_| {
+                        open.set(false);
+                        on_discard();
+                    })
+                    .text("破棄する")
+                    .into(),
+                el("button")
+                    .class(btn::PRIMARY)
+                    .on("click", move |_| {
+                        open.set(false);
+                        on_suspend();
+                    })
+                    .text("あとで再開")
+                    .into(),
+            ])
+        },
+    )
 }
 
 /// 1問ずつ書く画面（漢字・英単語）の流れと手書き
@@ -292,7 +299,7 @@ impl QuestionFlow {
                     "次".to_string()
                 }
             }),
-            move || self.advance(),
+            move |_| self.advance(),
         )
         .arrow(Signal::derive(move || !self.each.get() && !self.is_last()))
         .aria_if_arrow("次の問題")

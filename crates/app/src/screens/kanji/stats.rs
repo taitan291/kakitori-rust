@@ -1,6 +1,6 @@
 //! 漢字の統計（仕様書 5.3）。範囲はホームで選んだテスト
 
-use crate::reactive::memo;
+use crate::reactive::{Callback, Signal, memo};
 use std::collections::HashSet;
 
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
@@ -10,26 +10,31 @@ use kakitori_core::kanji::stats::{
 use kakitori_core::progress::{nights_of, progress_of, tried_ids};
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::types::Mode;
-use leptos::prelude::*;
 
-use super::TestBadge;
-use crate::components::stats::StatsView;
+use super::test_badge;
+use crate::components::stats::{StatsView, stats_view};
 use crate::state::kanji::{PlanKind, PracticePlan, Retry, history, practice_plan, questions};
 use crate::state::launcher::launcher;
 use crate::state::router::{Route, go};
+use crate::view::{View, el};
 
-fn label(item: &KanjiItem) -> AnyView {
-    view! {
-        <span class="flex items-baseline gap-2">
-            <span class="font-serif text-xl font-bold">{item.question.kanji.clone()}</span>
-            <span class="text-xs text-stone-500">{item.item.id.clone()}</span>
-        </span>
-    }
-    .into_any()
+fn label(item: &KanjiItem) -> View {
+    el("span")
+        .class("flex items-baseline gap-2")
+        .child(
+            el("span")
+                .class("font-serif text-xl font-bold")
+                .text(&item.question.kanji),
+        )
+        .child(
+            el("span")
+                .class("text-xs text-stone-500")
+                .text(&item.item.id),
+        )
+        .into()
 }
 
-#[component]
-pub fn StatsScreen() -> impl IntoView {
+pub fn stats_screen() -> View {
     let q = questions();
     let h = history();
     let s = memo(move || q.list.with(|l| q.scope.with(|sc| h.stats(l, sc.as_ref()))));
@@ -81,27 +86,26 @@ pub fn StatsScreen() -> impl IntoView {
         }));
     };
 
-    view! {
-        <StatsView
-            title="統計"
-            back="#/kanji"
-            badge=ViewFn::from(|| view! { <TestBadge /> })
-            unit="問"
-            noun="漢字"
-            group_noun="回"
-            start_verb="出題"
-            progress=progress
-            answered=Signal::derive(move || s.with(|s| s.overall.tally))
-            nights=nights
-            sections=sections
-            items=items
-            weak=weak
-            label=label
-            matches=matches_kanji
-            placeholder="漢字・読みで探す"
-            on_start=start
-            on_review=move |_| go(Route::Review, false)
-            on_practice=practice
-        />
-    }
+    stats_view(StatsView {
+        title: "統計",
+        back: "#/kanji",
+        badge: Some(test_badge()),
+        unit: "問",
+        noun: "漢字",
+        group_noun: "回",
+        start_verb: "出題",
+        progress: progress.into(),
+        answered: Signal::derive(move || s.with(|s| s.overall.tally)),
+        nights: nights.into(),
+        sections: sections.into(),
+        items: items.into(),
+        weak: weak.into(),
+        label,
+        matches: matches_kanji,
+        placeholder: "漢字・読みで探す",
+        on_start: Callback::new(start),
+        on_review: Callback::new(move |_| go(Route::Review, false)),
+        on_practice: Callback::new(practice),
+        extra: None,
+    })
 }

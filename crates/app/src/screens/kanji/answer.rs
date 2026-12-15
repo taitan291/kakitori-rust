@@ -1,24 +1,24 @@
 //! 漢字の解答画面と自己採点（仕様書 4.1、3.4）
 
-use crate::reactive::memo;
+use crate::reactive::{Callback, Signal, memo, untrack};
 use kakitori_core::ink::Op;
 use kakitori_core::types::Question;
-use leptos::html;
-use leptos::prelude::*;
 
-use super::FuruText;
-use crate::components::grading::GradingFrame;
-use crate::components::quiz::{AnswerLayout, GradingLayout, QuizNav, QuizTop, ToolBar};
-use crate::handwriting::{HandwritingCanvas, InkView};
+use super::furu_text;
+use crate::components::grading::{GradingFrame, grading_frame};
+use crate::components::quiz::{
+    QuizNav, QuizTop, ToolBar, answer_layout, grading_layout, quiz_nav, quiz_top, tool_bar,
+};
+use crate::handwriting::{Canvas, Ink, handwriting_canvas, ink_view};
 use crate::screens::ui::{guard_route, use_box, use_media};
-use crate::screens::write::{FinishDialogs, QuestionFlow};
+use crate::screens::write::{QuestionFlow, finish_dialogs};
 use crate::state::kanji::questions;
 use crate::state::quiz::kanji_quiz;
 use crate::state::router::Route;
 use crate::state::settings::settings;
+use crate::view::{View, dyn_view, el, many};
 
-#[component]
-pub fn AnswerScreen() -> impl IntoView {
+pub fn answer_screen() -> View {
     let quiz = kanji_quiz();
     let flow = QuestionFlow::new(quiz, Route::Grading, Route::Home);
     let QuestionFlow {
@@ -43,101 +43,97 @@ pub fn AnswerScreen() -> impl IntoView {
 
     let body = move || {
         let Some(qn) = question.get() else {
-            return ().into_any();
+            return View::None;
         };
         if show_answer.get() {
-            return view! {
-                <GradingFrame
-                    quiz=quiz
-                    step=each.get_untracked()
-                    peek=!each.get_untracked()
-                    on_finish=move |_| finish.to_grading(false)
-                    on_quit=move |_| finish.confirm_quit.set(true)
-                    confirmed_route=Route::Result
-                >
-                    {move || question.get().map(|q| view! { <GradingCard question=q ops=ops /> })}
-                </GradingFrame>
-            }
-            .into_any();
+            return untrack(|| {
+                let mut g = GradingFrame::new(quiz, Route::Result);
+                g.step = each.get_untracked();
+                g.peek = !each.get_untracked();
+                g.on_finish = Some(Callback::new(move |_| finish.to_grading(false)));
+                g.on_quit = Some(Callback::new(move |_| finish.confirm_quit.set(true)));
+                grading_frame(g, move || {
+                    dyn_view(move || {
+                        question
+                            .get()
+                            .map(|q| untrack(|| grading_card(q, ops.into())))
+                            .into()
+                    })
+                })
+            });
         }
-        let sub = format!("第{}回 {}番", qn.round, qn.number);
-        view! {
-            <AnswerLayout
-                header=view! {
-                    <QuizTop
-                        on_quit=move |_| finish.confirm_quit.set(true)
-                        current=Signal::derive(move || index.get() + 1)
-                        total=total
-                        sub=sub
-                    />
-                }
-                    .into_any()
-                tools=view! {
-                    <ToolBar
-                        tool=pad.tool
-                        can_undo=Signal::derive(move || ops.with(|o| !o.is_empty()))
-                        can_redo=Signal::derive(move || redo.with(|r| !r.is_empty()))
-                        on_tool=move |t| pad.tool.set(t)
-                        on_undo=move |_| flow.undo()
-                        on_redo=move |_| flow.redo()
-                        on_clear=move |_| flow.clear()
-                    />
-                }
-                    .into_any()
-                text=view! {
-                    <div class="flex h-full flex-col gap-2 rounded-2xl bg-white p-4">
-                        <FuruText
-                            furu=qn.furu.clone()
-                            yomi=qn.yomi.clone()
-                            vertical=true
-                            class="min-h-0 flex-1 text-2xl md:text-3xl [@media(max-height:500px)]:text-lg"
-                        />
-                        <p class="text-sm text-stone-500">"太字の部分を漢字で書きましょう"</p>
-                    </div>
-                }
-                    .into_any()
-                canvas=view! {
-                    {move || {
-                        let i = index.get();
-                        view! {
-                            <HandwritingCanvas
-                                ops=ops
-                                tool=pad.tool
-                                width=pad.width()
-                                pen_only=Signal::derive(move || settings().with(|s| s.pen_only))
-                                on_change=move |o| flow.set_ink(o, vec![])
-                                label=format!("{}問目の手書き欄", i + 1)
-                            />
-                        }
-                    }}
-                }
-                    .into_any()
-                nav=view! {
-                    <QuizNav
-                        on_prev=move |_| flow.go_to(index.get_untracked() as isize - 1)
-                        prev_disabled=Signal::derive(move || index.get() == 0)
-                        on_dont_know=move |_| quiz.give_up(index.get_untracked())
-                        main=main.clone()
-                    />
-                }
-                    .into_any()
-            />
-        }
-        .into_any()
+        let main = main.clone();
+        untrack(move || {
+            let sub = format!("第{}回 {}番", qn.round, qn.number);
+            answer_layout(
+                quiz_top(QuizTop {
+                    on_quit: Callback::new(move |_| finish.confirm_quit.set(true)),
+                    current: Signal::derive(move || index.get() + 1),
+                    total: total.into(),
+                    sub: sub.into(),
+                    ..Default::default()
+                }),
+                tool_bar(ToolBar {
+                    tool: pad.tool.into(),
+                    can_undo: Signal::derive(move || ops.with(|o| !o.is_empty())),
+                    can_redo: Signal::derive(move || redo.with(|r| !r.is_empty())),
+                    on_tool: Callback::new(move |t| pad.tool.set(t)),
+                    on_undo: Callback::new(move |_| flow.undo()),
+                    on_redo: Callback::new(move |_| flow.redo()),
+                    on_clear: Callback::new(move |_| flow.clear()),
+                    hand: None,
+                }),
+                el("div")
+                    .class("flex h-full flex-col gap-2 rounded-2xl bg-white p-4")
+                    .child(furu_text(
+                        &qn.furu,
+                        &qn.yomi,
+                        true,
+                        "min-h-0 flex-1 text-2xl md:text-3xl [@media(max-height:500px)]:text-lg",
+                    ))
+                    .child(
+                        el("p")
+                            .class("text-sm text-stone-500")
+                            .text("太字の部分を漢字で書きましょう"),
+                    )
+                    .into(),
+                dyn_view(move || {
+                    let i = index.get();
+                    untrack(|| {
+                        handwriting_canvas(Canvas {
+                            ops: ops.into(),
+                            tool: pad.tool.into(),
+                            width: pad.width(),
+                            pen_only: Signal::derive(move || settings().with(|s| s.pen_only)),
+                            on_change: Callback::new(move |o| flow.set_ink(o, vec![])),
+                            label: Some(format!("{}問目の手書き欄", i + 1)),
+                            aspect: 1.0,
+                            guide: false,
+                            align_top: false,
+                        })
+                    })
+                }),
+                quiz_nav(QuizNav {
+                    on_prev: Some(Callback::new(move |_| {
+                        flow.go_to(index.get_untracked() as isize - 1)
+                    })),
+                    prev_disabled: Signal::derive(move || index.get() == 0),
+                    on_dont_know: Some(Callback::new(move |_| quiz.give_up(index.get_untracked()))),
+                    main: Some(main),
+                    ..Default::default()
+                }),
+            )
+        })
     };
 
-    view! {
-        {body}
-        <FinishDialogs finish=finish back_to_blank=true />
-    }
+    many([dyn_view(body), finish_dialogs(finish, true)])
 }
 
 /// 1問の採点（仕様書 4.1）: 左に意味、中央に正しい漢字（上）と手書き（下）、右に本文。意味・本文・正しい漢字は縦書き
-#[component]
-pub fn GradingCard(question: Question, #[prop(into)] ops: Signal<Vec<Op>>) -> impl IntoView {
-    let node = NodeRef::<html::Div>::new();
-    let (bw, bh) = use_box(node);
-    // スマホ縦向きは、正しい漢字と手書きが下の段に横並びになる（GradingLayout）。
+pub fn grading_card(question: Question, ops: Signal<Vec<Op>>) -> View {
+    let node = el("div").class("flex min-h-0 flex-1");
+    let (bw, bh) = use_box(&node.0);
+    // スマホ縦向きは、正しい漢字と手書きが下の段に横並びになる（grading_layout）。
     // 横幅を全部使えるので、3列のときより手書きを大きく出す
     let phone_portrait = use_media("(width < 48rem) and (orientation: portrait)");
     let ink_size = Signal::derive(move || {
@@ -145,58 +141,67 @@ pub fn GradingCard(question: Question, #[prop(into)] ops: Signal<Vec<Op>>) -> im
         (bw.get() * k).min(bh.get() * 0.42).min(360.0).max(96.0)
     });
     let len = question.kanji.chars().count().max(1) as f64;
-    let kanji = question.kanji.clone();
-    view! {
-        <div class="flex min-h-0 flex-1" node_ref=node>
-            <GradingLayout
-                meaning=view! {
-                    <div class="flex h-full flex-col gap-1 rounded-2xl bg-white p-3">
-                        <p class="text-xs text-stone-500">"意味"</p>
-                        <p class="tategaki min-h-0 flex-1 text-base leading-relaxed md:text-lg" data-testid="meaning">
-                            {question.imi.clone()}
-                        </p>
-                    </div>
-                }
-                    .into_any()
-                answer=view! {
-                    <div class="flex flex-col items-center">
-                        <p class="text-xs text-stone-500">"正しい漢字"</p>
-                        <p
-                            class="flex items-center justify-center font-serif leading-none font-bold"
-                            style:min-width=move || format!("{}px", ink_size.get() * 0.5)
-                            style:min-height=move || format!("{}px", ink_size.get() * 0.5)
-                            style:font-size=move || format!("{}px", (ink_size.get() * 0.8 / len).min(ink_size.get() * 0.45))
-                            data-testid="correct-kanji"
-                        >
-                            <span class="[writing-mode:vertical-rl]">{kanji}</span>
-                        </p>
-                    </div>
-                    <div class="flex flex-col items-center">
-                        <p class="text-xs text-stone-500">"自分の手書き"</p>
-                        <InkView ops=ops size=ink_size />
-                    </div>
-                }
-                    .into_any()
-                text=view! {
-                    <div class="flex h-full flex-col gap-1 rounded-2xl bg-white p-3">
-                        <p class="text-xs text-stone-500">"本文"</p>
-                        <FuruText
-                            furu=question.furu.clone()
-                            yomi=question.yomi.clone()
-                            vertical=true
-                            class="min-h-0 flex-1 text-lg md:text-2xl"
-                        />
-                    </div>
-                }
-                    .into_any()
-            />
-        </div>
-    }
+    let (s1, s2, s3) = (ink_size.clone(), ink_size.clone(), ink_size.clone());
+    node.child(grading_layout(
+        el("div")
+            .class("flex h-full flex-col gap-1 rounded-2xl bg-white p-3")
+            .child(el("p").class("text-xs text-stone-500").text("意味"))
+            .child(
+                el("p")
+                    .class("tategaki min-h-0 flex-1 text-base leading-relaxed md:text-lg")
+                    .attr("data-testid", "meaning")
+                    .text(&question.imi),
+            )
+            .into(),
+        many([
+            el("div")
+                .class("flex flex-col items-center")
+                .child(el("p").class("text-xs text-stone-500").text("正しい漢字"))
+                .child(
+                    el("p")
+                        .class("flex items-center justify-center font-serif leading-none font-bold")
+                        .dyn_style("min-width", move || Some(format!("{}px", s1.get() * 0.5)))
+                        .dyn_style("min-height", move || Some(format!("{}px", s2.get() * 0.5)))
+                        .dyn_style("font-size", move || {
+                            Some(format!("{}px", (s3.get() * 0.8 / len).min(s3.get() * 0.45)))
+                        })
+                        .attr("data-testid", "correct-kanji")
+                        .child(
+                            el("span")
+                                .class("[writing-mode:vertical-rl]")
+                                .text(&question.kanji),
+                        ),
+                )
+                .into(),
+            el("div")
+                .class("flex flex-col items-center")
+                .child(el("p").class("text-xs text-stone-500").text("自分の手書き"))
+                .child(ink_view(Ink {
+                    ops,
+                    size: ink_size,
+                    label: None,
+                    aspect: 1.0,
+                    guide: false,
+                    plain: false,
+                }))
+                .into(),
+        ]),
+        el("div")
+            .class("flex h-full flex-col gap-1 rounded-2xl bg-white p-3")
+            .child(el("p").class("text-xs text-stone-500").text("本文"))
+            .child(furu_text(
+                &question.furu,
+                &question.yomi,
+                true,
+                "min-h-0 flex-1 text-lg md:text-2xl",
+            ))
+            .into(),
+    ))
+    .into()
 }
 
-/// 漢字の自己採点（仕様書 4.1）。枠は英単語と共通の GradingFrame
-#[component]
-pub fn GradingScreen() -> impl IntoView {
+/// 漢字の自己採点（仕様書 4.1）。枠は英単語と共通の grading_frame
+pub fn grading_screen() -> View {
     let quiz = kanji_quiz();
     let index = memo(move || quiz.index());
     let question = memo(move || {
@@ -208,13 +213,19 @@ pub fn GradingScreen() -> impl IntoView {
             .with(|v| v.get(index.get()).cloned().unwrap_or_default())
     });
     guard_route(quiz, Route::Grading);
-    move || {
-        question.with(Option::is_some).then(|| {
-            view! {
-                <GradingFrame quiz=quiz confirmed_route=Route::Result>
-                    {move || question.get().map(|q| view! { <GradingCard question=q ops=ops /> })}
-                </GradingFrame>
-            }
+    dyn_view(move || {
+        if !question.with(Option::is_some) {
+            return View::None;
+        }
+        untrack(|| {
+            grading_frame(GradingFrame::new(quiz, Route::Result), move || {
+                dyn_view(move || {
+                    question
+                        .get()
+                        .map(|q| untrack(|| grading_card(q, ops.into())))
+                        .into()
+                })
+            })
         })
-    }
+    })
 }

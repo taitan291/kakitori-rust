@@ -3,7 +3,7 @@
 //! カードの並びは速さのため HTML の文字列で一度に作り、そのあとは変わったカードだけ DOM を直す（下の `CardDom`）。
 //! 作る HTML は前の版（Leptos の view! で作っていたとき）と同じ形にしている。
 
-use crate::reactive::{Rw, effect, memo};
+use crate::reactive::{Rw, StoredValue, effect, memo};
 use std::collections::{HashMap, HashSet};
 
 use kakitori_core::kanji::list::{KanjiListFilter, filter_kanji_list, group_by_round};
@@ -12,15 +12,14 @@ use kakitori_core::kanji::split_furu;
 use kakitori_core::random::{MathRandom, shuffle};
 use kakitori_core::test_index::{group_rounds_by_test, test_label};
 use kakitori_core::types::{Mode, Question};
-use leptos::prelude::*;
 
-use super::TestBadge;
-use crate::components::{PRESSED, ScreenHeader, btn};
+use super::test_badge;
+use crate::components::{Header, PRESSED, btn, screen_header};
 use crate::state::kanji::{history, questions};
 use crate::state::launcher::launcher;
+use crate::view::{View, dyn_view, el, event_target_value, many, untrack};
 
-#[component]
-pub fn ListScreen() -> impl IntoView {
+pub fn list_screen() -> View {
     let q = questions();
     let h = history();
     let round = Rw::new(None::<u32>);
@@ -82,7 +81,8 @@ pub fn ListScreen() -> impl IntoView {
 
     // カードの並び（回の見出しとカード）は、1つの HTML にまとめて一度に作る（部品を1つずつ作ると、600問で遅い端末だと
     // 約0.2秒かかるため）。作ったあとは、開く・閉じる・隠す・復習の表示を、変わったカードだけ直す
-    let list_ref = NodeRef::<leptos::html::Div>::new();
+    let list_box = el("div").class("space-y-8 p-4");
+    let list_el = list_box.0.clone();
     let cards = StoredValue::new_local(Vec::<CardDom>::new());
     let state_of = move |id: &str| CardState {
         // show_all のときは押したカードを閉じる、そうでなければ開く
@@ -91,7 +91,7 @@ pub fn ListScreen() -> impl IntoView {
         review: h.review.with_untracked(|r| r.contains(id)),
     };
     effect(move || {
-        let Some(el) = list_ref.get() else { return };
+        let el = &list_el;
         let gs = groups.get();
         let heads = test_of_round.get();
         let empty = q.list.with_untracked(Vec::is_empty);
@@ -154,7 +154,7 @@ pub fn ListScreen() -> impl IntoView {
         });
     });
     // カードを押したとき（ボタンの aria-controls が "detail-<問題ID>"）
-    let on_click = move |e: leptos::ev::MouseEvent| {
+    let on_click = move |e: web_sys::Event| {
         use wasm_bindgen::JsCast;
         let button = e
             .target()
@@ -168,103 +168,139 @@ pub fn ListScreen() -> impl IntoView {
         }
     };
 
-    view! {
-        <div class="mx-auto max-w-5xl pb-16">
-            <div class="top-0 z-10 space-y-3 border-b border-stone-200 bg-stone-50/95 p-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur [@media(min-height:600px)]:sticky">
-                <ScreenHeader
-                    title="漢字一覧"
-                    back="#/kanji"
-                    actions=Box::new(move || {
-                        view! {
-                            <button
-                                class=format!("{} ml-auto", btn::SMALL)
-                                disabled=move || shown.with(Vec::is_empty)
-                                on:click=move |_| start_shown()
-                            >
-                                {move || format!("{} 問で出題する", shown.with(Vec::len))}
-                            </button>
-                        }
-                            .into_any()
-                    })
-                >
-                    <TestBadge />
-                    <span class="text-sm text-stone-500" data-testid="list-count">
-                        {move || {
-                            let all = q.list.with(Vec::len);
-                            if filtered() { format!("{} / {all} 問", shown.with(Vec::len)) } else { format!("{all} 問") }
-                        }}
-                    </span>
-                </ScreenHeader>
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                    <select
-                        class="min-h-11 rounded-lg border border-stone-300 bg-white px-2"
-                        aria-label="回で絞り込む"
-                        on:change=move |e| round.set(event_target_value(&e).parse::<u32>().ok())
-                    >
-                        <option value="" prop:selected=move || round.with(Option::is_none)>
-                            "すべての回"
-                        </option>
-                        {move || {
-                            let opt = move |r: i64| {
-                                view! {
-                                    <option value=r.to_string() prop:selected=move || round.get() == Some(r as u32)>
-                                        {format!("第{r}回")}
-                                    </option>
-                                }
-                            };
-                            let gs = round_groups.get();
-                            if gs.len() > 1 {
-                                gs.into_iter()
-                                    .map(|g| {
-                                        let label = g.test.as_ref().map(|t| test_label(&t.info)).unwrap_or_else(|| "その他の回".into());
-                                        view! { <optgroup label=label>{g.rounds.into_iter().map(opt).collect_view()}</optgroup> }
-                                    })
-                                    .collect_view()
-                                    .into_any()
-                            } else {
-                                rounds.get().into_iter().map(opt).collect_view().into_any()
-                            }
-                        }}
-                    </select>
-                    <input
-                        type="search"
-                        class="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-stone-300 bg-white px-3 sm:max-w-xs"
-                        placeholder="漢字・読みなどで探す"
-                        aria-label="漢字・読み・例文・意味で探す"
-                        prop:value=move || query.get()
-                        on:input=move |e| query.set(event_target_value(&e))
-                    />
-                    {move || {
-                        filtered()
-                            .then(|| {
-                                view! {
-                                    <button
-                                        class="min-h-11 px-1 underline"
-                                        on:click=move |_| {
-                                            round.set(None);
-                                            query.set(String::new());
-                                        }
-                                    >
-                                        "絞り込みを外す"
-                                    </button>
+    let round_option = move |r: i64| -> View {
+        el("option")
+            .attr("value", &r.to_string())
+            .dyn_prop_bool("selected", move || round.get() == Some(r as u32))
+            .text(&format!("第{r}回"))
+            .into()
+    };
+
+    el("div")
+        .class("mx-auto max-w-5xl pb-16")
+        .child(
+            el("div")
+                .class("top-0 z-10 space-y-3 border-b border-stone-200 bg-stone-50/95 p-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur [@media(min-height:600px)]:sticky")
+                .child(screen_header(Header {
+                    title: "漢字一覧".into(),
+                    back: Some("#/kanji"),
+                    children: Some(many([
+                        test_badge(),
+                        el("span")
+                            .class("text-sm text-stone-500")
+                            .attr("data-testid", "list-count")
+                            .dyn_text(move || {
+                                let all = q.list.with(Vec::len);
+                                if filtered() {
+                                    format!("{} / {all} 問", shown.with(Vec::len))
+                                } else {
+                                    format!("{all} 問")
                                 }
                             })
-                    }}
-                    <button
-                        class=move || format!("{} {}", btn::SMALL, if hide_kanji.get() { PRESSED } else { "" })
-                        aria-pressed=move || hide_kanji.get().to_string()
-                        on:click=move |_| hide_kanji.update(|v| *v = !*v)
-                    >
-                        {move || if hide_kanji.get() { "漢字を見る" } else { "漢字を隠す" }}
-                    </button>
-                    <button class=btn::SMALL aria-pressed=move || show_all.get().to_string() on:click=move |_| toggle_all()>
-                        {move || if show_all.get() { "例文と意味を閉じる" } else { "例文と意味をすべて開く" }}
-                    </button>
-                </div>
-            </div>
-            <div class="space-y-8 p-4" node_ref=list_ref on:click=on_click></div>
-        </div>
-    }
+                            .into(),
+                    ])),
+                    actions: Some(
+                        el("button")
+                            .class(&format!("{} ml-auto", btn::SMALL))
+                            .dyn_bool_attr("disabled", move || shown.with(Vec::is_empty))
+                            .on("click", move |_| start_shown())
+                            .dyn_text(move || format!("{} 問で出題する", shown.with(Vec::len)))
+                            .into(),
+                    ),
+                    ..Default::default()
+                }))
+                .child(
+                    el("div")
+                        .class("flex flex-wrap items-center gap-2 text-sm")
+                        .child(
+                            el("select")
+                                .class("min-h-11 rounded-lg border border-stone-300 bg-white px-2")
+                                .attr("aria-label", "回で絞り込む")
+                                .on("change", move |e| {
+                                    round.set(event_target_value(&e).parse::<u32>().ok())
+                                })
+                                .child(
+                                    el("option")
+                                        .attr("value", "")
+                                        .dyn_prop_bool("selected", move || round.with(Option::is_none))
+                                        .text("すべての回"),
+                                )
+                                .dyn_view(move || {
+                                    let gs = round_groups.get();
+                                    if gs.len() > 1 {
+                                        many(gs.into_iter().map(|g| {
+                                            let label = g
+                                                .test
+                                                .as_ref()
+                                                .map(|t| test_label(&t.info))
+                                                .unwrap_or_else(|| "その他の回".into());
+                                            el("optgroup")
+                                                .attr("label", &label)
+                                                .children(g.rounds.into_iter().map(round_option).collect())
+                                                .into()
+                                        }))
+                                    } else {
+                                        many(rounds.get().into_iter().map(round_option))
+                                    }
+                                }),
+                        )
+                        .child(
+                            el("input")
+                                .attr("type", "search")
+                                .class("min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-stone-300 bg-white px-3 sm:max-w-xs")
+                                .attr("placeholder", "漢字・読みなどで探す")
+                                .attr("aria-label", "漢字・読み・例文・意味で探す")
+                                .dyn_prop_str("value", move || query.get())
+                                .on("input", move |e| query.set(event_target_value(&e))),
+                        )
+                        .child(dyn_view(move || {
+                            if !filtered() {
+                                return View::None;
+                            }
+                            untrack(|| {
+                                el("button")
+                                    .class("min-h-11 px-1 underline")
+                                    .on("click", move |_| {
+                                        round.set(None);
+                                        query.set(String::new());
+                                    })
+                                    .text("絞り込みを外す")
+                                    .into()
+                            })
+                        }))
+                        .child(
+                            el("button")
+                                .dyn_class(move || {
+                                    format!(
+                                        "{} {}",
+                                        btn::SMALL,
+                                        if hide_kanji.get() { PRESSED } else { "" }
+                                    )
+                                })
+                                .dyn_attr("aria-pressed", move || Some(hide_kanji.get().to_string()))
+                                .on("click", move |_| hide_kanji.update(|v| *v = !*v))
+                                .dyn_text(move || {
+                                    if hide_kanji.get() { "漢字を見る" } else { "漢字を隠す" }.to_string()
+                                }),
+                        )
+                        .child(
+                            el("button")
+                                .class(btn::SMALL)
+                                .dyn_attr("aria-pressed", move || Some(show_all.get().to_string()))
+                                .on("click", move |_| toggle_all())
+                                .dyn_text(move || {
+                                    if show_all.get() {
+                                        "例文と意味を閉じる"
+                                    } else {
+                                        "例文と意味をすべて開く"
+                                    }
+                                    .to_string()
+                                }),
+                        ),
+                ),
+        )
+        .child(list_box.on("click", on_click))
+        .into()
 }
 
 /// カードの表示の状態

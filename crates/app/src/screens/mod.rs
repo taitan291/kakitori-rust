@@ -4,9 +4,11 @@
 //! 今はトップと漢字のホームだけを移した。ほかの画面のファイル（common.rs・write.rs・split.rs・vocab/ と
 //! kanji/ の home.rs 以外）は Leptos の版のままで、組み込んでいない。開くと「まだ移していません」と出す。
 
+pub mod common;
 pub mod kanji;
 pub mod top;
 pub mod ui;
+pub mod write;
 
 use crate::reactive::{Rw, StoredValue, effect, memo, untrack};
 
@@ -18,7 +20,7 @@ use crate::state::router::{self, Route, current};
 use crate::state::vocab::{vocab_history, words};
 use crate::state::{LoadStatus, spawn};
 use crate::storage::repos::request_persist;
-use crate::view::{View, comp, dyn_view, el, many};
+use crate::view::{View, comp, dyn_text, dyn_view, el, many};
 
 pub fn app() -> View {
     let startup_error = Rw::new(String::new());
@@ -146,12 +148,12 @@ pub fn app() -> View {
             move || l.waiting.with(Option::is_some),
             move || format!("途中の{}があります", noun()),
             Some(std::rc::Rc::new(move || {
-                el("div")
-                    .dyn_text(move || {
-                        let n = noun();
-                        format!("採点が終わっていない{n}があります。破棄して新しく始めますか？（破棄した{n}は統計に記録されません）")
-                    })
-                    .into()
+                dyn_text(move || {
+                    let n = noun();
+                    format!(
+                        "採点が終わっていない{n}があります。破棄して新しく始めますか？（破棄した{n}は統計に記録されません）"
+                    )
+                })
             })),
             move || {
                 many([

@@ -1,6 +1,8 @@
 //! 漢字・英単語で共通の部品（前の版の src/components）
 
-// grading.rs・quiz.rs・stats.rs は Leptos の版のまま（まだ移していない。段 4・5 で移す）
+pub mod grading;
+pub mod quiz;
+pub mod stats;
 
 use crate::reactive::{Callback, Signal};
 use crate::state::pwa::pwa;

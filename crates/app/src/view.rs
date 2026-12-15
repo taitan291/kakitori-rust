@@ -94,6 +94,23 @@ fn set_attr(e: &Element, name: &str, value: Option<&str>) {
 }
 
 #[inline(never)]
+fn set_style(e: &Element, name: &str, value: Option<&str>) {
+    if let Some(h) = e.dyn_ref::<web_sys::HtmlElement>() {
+        let st = h.style();
+        let _ = match value {
+            Some(v) => st.set_property(name, v),
+            None => st.remove_property(name).map(|_| ()),
+        };
+    } else if let Some(s) = e.dyn_ref::<web_sys::SvgElement>() {
+        let st = s.style();
+        let _ = match value {
+            Some(v) => st.set_property(name, v),
+            None => st.remove_property(name).map(|_| ()),
+        };
+    }
+}
+
+#[inline(never)]
 fn set_prop(e: &Element, name: &str, value: &JsValue) {
     let _ = js_sys::Reflect::set(e, &JsValue::from_str(name), value);
 }
@@ -127,6 +144,38 @@ impl El {
 
     pub fn id(self, v: &str) -> Self {
         self.attr("id", v)
+    }
+
+    /// style の1つ（決まった値）
+    pub fn style(self, name: &str, value: &str) -> Self {
+        set_style(&self.0, name, Some(value));
+        self
+    }
+
+    /// 値が変わったら書きかわる style の1つ（None なら外す）
+    pub fn dyn_style(self, name: &'static str, f: impl Fn() -> Option<String> + 'static) -> Self {
+        let e = self.0.clone();
+        effect(move || set_style(&e, name, f().as_deref()));
+        self
+    }
+
+    /// 決まったプロパティ（value など）
+    pub fn prop(self, name: &str, value: &JsValue) -> Self {
+        set_prop(&self.0, name, value);
+        self
+    }
+
+    /// 値が変わったら書きかわる文字列のプロパティ（value など）
+    pub fn dyn_prop_str(self, name: &'static str, f: impl Fn() -> String + 'static) -> Self {
+        let e = self.0.clone();
+        effect(move || set_prop(&e, name, &JsValue::from_str(&f())));
+        self
+    }
+
+    /// 要素を渡して、その場で何かをする（参照を取っておくなど）
+    pub fn with(self, f: impl FnOnce(&Element)) -> Self {
+        f(&self.0);
+        self
     }
 
     /// 文字を足す
@@ -173,6 +222,21 @@ impl El {
     pub fn dyn_attr(self, name: &'static str, f: impl Fn() -> Option<String> + 'static) -> Self {
         let e = self.0.clone();
         effect(move || set_attr(&e, name, f().as_deref()));
+        self
+    }
+
+    /// 付けるか外すかが決まっている属性（disabled など。付けるときは空の値）
+    pub fn bool_attr(self, name: &str, on: bool) -> Self {
+        if on {
+            set_attr(&self.0, name, Some(""));
+        }
+        self
+    }
+
+    /// 値が変わったら付いたり外れたりする属性（disabled など。付けるときは空の値）
+    pub fn dyn_bool_attr(self, name: &'static str, f: impl Fn() -> bool + 'static) -> Self {
+        let e = self.0.clone();
+        effect(move || set_attr(&e, name, f().then_some("")));
         self
     }
 
@@ -244,9 +308,33 @@ pub fn show(when: impl Fn() -> bool + 'static, f: impl Fn() -> View + 'static) -
     dyn_view(move || if w.get() { untrack(&f) } else { View::None })
 }
 
+/// 条件で中身を切りかえる（Leptos の Show と fallback）。条件が変わったときだけ作り直す
+pub fn show_else(
+    when: impl Fn() -> bool + 'static,
+    f: impl Fn() -> View + 'static,
+    fallback: impl Fn() -> View + 'static,
+) -> View {
+    let w = memo(when);
+    dyn_view(move || {
+        if w.get() {
+            untrack(&f)
+        } else {
+            untrack(&fallback)
+        }
+    })
+}
+
 /// 部品を作る（Leptos の部品と同じく、作るときに読んだ値は追跡しない）
 pub fn comp(f: impl FnOnce() -> View) -> View {
     untrack(f)
+}
+
+/// 値が変わったら書きかわる文字（要素の外に置くとき）
+pub fn dyn_text(f: impl Fn() -> String + 'static) -> View {
+    let t = document().create_text_node("");
+    let t2 = t.clone();
+    effect(move || t2.set_data(&f()));
+    View::Node(t.into())
 }
 
 /// 部品の並びを1つにまとめる（Leptos の collect_view）
@@ -259,6 +347,17 @@ pub fn mount_to_body(v: View) {
     if let Some(body) = document().body() {
         v.insert(&body, None);
     }
+}
+
+/// イベントの要素の value（Leptos の event_target_value）
+pub fn event_target_value(e: &Event) -> String {
+    let Some(t) = e.target() else {
+        return String::new();
+    };
+    js_sys::Reflect::get(&t, &JsValue::from_str("value"))
+        .ok()
+        .and_then(|v| v.as_string())
+        .unwrap_or_default()
 }
 
 /// イベントの要素の checked（Leptos の event_target_checked）
