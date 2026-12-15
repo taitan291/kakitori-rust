@@ -211,20 +211,13 @@ pub fn ink_shortcut(e: &web_sys::KeyboardEvent) -> Option<InkShortcut> {
 }
 
 /// window にキーの受け口を付ける。今の画面（持ち主）が消えたときに外す
-pub fn on_window_keydown(f: impl FnMut(web_sys::KeyboardEvent) + 'static) {
-    on_window_event(leptos::ev::keydown, f);
+pub fn on_window_keydown(mut f: impl FnMut(web_sys::KeyboardEvent) + 'static) {
+    on_window_event("keydown", move |e| f(e.unchecked_into()));
 }
 
 /// window にイベントの受け口を付ける。今の画面（持ち主）が消えたときに外す
-pub fn on_window_event<E: leptos::ev::EventDescriptor + 'static>(
-    event: E,
-    f: impl FnMut(E::EventType) + 'static,
-) where
-    E::EventType: JsCast,
-{
-    let f = std::cell::RefCell::new(f);
-    let h = leptos::prelude::window_event_listener(event, move |e| (f.borrow_mut())(e));
-    leptos::prelude::on_cleanup(move || h.remove());
+pub fn on_window_event(event: &'static str, f: impl FnMut(web_sys::Event) + 'static) {
+    crate::view::listen(&window(), event, Box::new(f));
 }
 
 /// ファイルをダウンロードさせる
@@ -308,11 +301,7 @@ pub fn on_event_nonpassive(
         cb.as_ref().unchecked_ref(),
         &opts,
     );
-    let keep = leptos::prelude::StoredValue::new_local(Some((target, cb)));
-    leptos::prelude::on_cleanup(move || {
-        use leptos::prelude::UpdateValue;
-        if let Some((t, cb)) = keep.try_update_value(Option::take).flatten() {
-            let _ = t.remove_event_listener_with_callback(name, cb.as_ref().unchecked_ref());
-        }
+    crate::reactive::on_cleanup(move || {
+        let _ = target.remove_event_listener_with_callback(name, cb.as_ref().unchecked_ref());
     });
 }

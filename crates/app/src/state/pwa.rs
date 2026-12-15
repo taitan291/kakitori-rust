@@ -2,7 +2,7 @@
 //! 新しい版は、出題中ではないときに利用者が押して反映する（前の版の registerType: "prompt" と同じ）
 
 use crate::reactive::Rw;
-use leptos::prelude::*;
+use crate::reactive::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -14,7 +14,7 @@ use crate::global;
 #[derive(Clone, Copy)]
 pub struct Pwa {
     pub need_refresh: Rw<bool>,
-    reg: StoredValue<Option<ServiceWorkerRegistration>, LocalStorage>,
+    reg: StoredValue<Option<ServiceWorkerRegistration>>,
 }
 
 global!(

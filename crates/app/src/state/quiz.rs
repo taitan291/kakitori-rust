@@ -3,6 +3,7 @@
 //! 解答 → 自己採点 → 確定 の流れに、手書きの自動保存、中断・再開・破棄を足したもの
 
 use crate::reactive::Rw;
+use crate::reactive::*;
 use kakitori_core::draft::{Draft, InputMethod, VocabDraft};
 use kakitori_core::ink::{Op, Rect, compact_ops, has_ink, has_ink_in_rect};
 use kakitori_core::quiz::{
@@ -14,7 +15,6 @@ use kakitori_core::vocab::modes::{TestKind, TestMode};
 use kakitori_core::vocab::paper::{VocabPaper, auto_grade};
 use kakitori_core::vocab::records::{VocabAttempt, VocabRange, VocabSession};
 use kakitori_core::vocab::sheet::SheetLayout;
-use leptos::prelude::*;
 
 use super::kanji::history;
 use super::router::Route;

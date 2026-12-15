@@ -1,13 +1,11 @@
 //! 漢字・英単語で共通の部品（前の版の src/components）
 
-pub mod grading;
-pub mod quiz;
-pub mod stats;
+// grading.rs・quiz.rs・stats.rs は Leptos の版のまま（まだ移していない。段 4・5 で移す）
 
-use leptos::prelude::*;
-
+use crate::reactive::{Callback, Signal};
 use crate::state::pwa::pwa;
 use crate::state::speech::{can_speak, speak};
+use crate::view::{El, View, dyn_view, el, show, untrack};
 
 /// ボタンの見た目（指で押しやすい 44px 以上。仕様書 3.4）
 pub mod btn {
@@ -51,7 +49,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    fn svg(self) -> &'static str {
+    pub fn svg(self) -> &'static str {
         match self {
             IconName::Pen => include_str!("../../icons/stylus.svg"),
             IconName::Eraser => include_str!("../../icons/ink_eraser.svg"),
@@ -77,238 +75,257 @@ impl IconName {
 }
 
 /// アイコン。大きさは class で決め、色は文字色に合わせる
-#[component]
-pub fn Icon(name: IconName, #[prop(default = "size-6")] class: &'static str) -> impl IntoView {
-    view! { <span class=format!("inline-flex shrink-0 {class} [&>svg]:size-full") inner_html=name.svg()></span> }
+pub fn icon(name: IconName, class: &str) -> El {
+    el("span")
+        .class(&format!("inline-flex shrink-0 {class} [&>svg]:size-full"))
+        .inner_html(name.svg())
 }
 
 /// 確認のダイアログ
-#[component]
-pub fn Dialog(
-    #[prop(into)] open: Signal<bool>,
-    #[prop(into)] title: Signal<String>,
-    #[prop(optional)] children: Option<ChildrenFn>,
-    #[prop(into)] actions: ViewFn,
-) -> impl IntoView {
-    let children = StoredValue::new(children);
-    let actions = StoredValue::new(actions);
-    view! {
-        <Show when=move || open.get()>
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation">
-                <div
-                    class="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="dialog-title"
-                >
-                    <h2 id="dialog-title" class="mb-3 text-lg font-bold">
-                        {move || title.get()}
-                    </h2>
-                    {children.with_value(|c| c.as_ref().map(|c| view! { <div class="mb-4 text-stone-700">{c()}</div> }))}
-                    <div class="flex flex-wrap justify-end gap-2">{move || actions.with_value(|a| a.run())}</div>
-                </div>
-            </div>
-        </Show>
-    }
+pub fn dialog(
+    open: impl Fn() -> bool + 'static,
+    title: impl Fn() -> String + 'static,
+    children: Option<std::rc::Rc<dyn Fn() -> View>>,
+    actions: impl Fn() -> View + 'static,
+) -> View {
+    let title = std::rc::Rc::new(title);
+    let actions = std::rc::Rc::new(actions);
+    show(open, move || {
+        let title = title.clone();
+        let actions = actions.clone();
+        el("div")
+            .class("fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4")
+            .attr("role", "presentation")
+            .child(
+                el("div")
+                    .class("w-full max-w-md rounded-2xl bg-white p-5 shadow-xl")
+                    .attr("role", "dialog")
+                    .attr("aria-modal", "true")
+                    .attr("aria-labelledby", "dialog-title")
+                    .child(
+                        el("h2")
+                            .id("dialog-title")
+                            .class("mb-3 text-lg font-bold")
+                            .dyn_text(move || title()),
+                    )
+                    .child(
+                        children
+                            .as_ref()
+                            .map(|c| el("div").class("mb-4 text-stone-700").child(c())),
+                    )
+                    .child(
+                        el("div")
+                            .class("flex flex-wrap justify-end gap-2")
+                            .dyn_view(move || actions()),
+                    ),
+            )
+            .into()
+    })
 }
 
 /// データを読み込むまでの表示と、読み込めなかったときの表示（漢字・英単語で共通）
-#[component]
-pub fn LoadGate(
-    /// 読み込めなかったときの説明（空なら問題なし）
-    #[prop(into)]
-    error: Signal<String>,
-    /// 例: "英単語のデータを読み込めませんでした"
+pub fn load_gate(
+    // 読み込めなかったときの説明（空なら問題なし）
+    error: impl Fn() -> String + 'static,
+    // 例: "英単語のデータを読み込めませんでした"
     error_title: &'static str,
-    #[prop(into)] ready: Signal<bool>,
-    children: ChildrenFn,
-) -> impl IntoView {
-    let children = StoredValue::new(children);
-    move || {
-        let e = error.get();
+    ready: impl Fn() -> bool + 'static,
+    children: impl Fn() -> View + 'static,
+) -> View {
+    dyn_view(move || {
+        let e = error();
         if !e.is_empty() {
-            view! {
-                <main class="p-6">
-                    <p class="text-red-700" role="alert">
-                        {format!("{error_title}: {e}")}
-                    </p>
-                    <button class=format!("{} mt-4", btn::SECONDARY) on:click=|_| crate::dom::reload()>
-                        "再読み込み"
-                    </button>
-                </main>
-            }
-            .into_any()
-        } else if !ready.get() {
-            view! { <main class="flex min-h-full items-center justify-center p-6 text-stone-500">"読み込み中…"</main> }
-                .into_any()
+            el("main")
+                .class("p-6")
+                .child(
+                    el("p")
+                        .class("text-red-700")
+                        .attr("role", "alert")
+                        .text(&format!("{error_title}: {e}")),
+                )
+                .child(
+                    el("button")
+                        .class(&format!("{} mt-4", btn::SECONDARY))
+                        .on("click", |_| crate::dom::reload())
+                        .text("再読み込み"),
+                )
+                .into()
+        } else if !ready() {
+            el("main")
+                .class("flex min-h-full items-center justify-center p-6 text-stone-500")
+                .text("読み込み中…")
+                .into()
         } else {
-            children.with_value(|c| c()).into_any()
+            untrack(&children)
         }
-    }
+    })
 }
 
 /// 採点前の回があるときの「再開 / 破棄」（漢字・英単語のホーム。仕様書 4.4、13.4）
-#[component]
-pub fn PendingBanner(
-    /// 例: "途中の回（10 問）があります。"
-    #[prop(into)]
+pub fn pending_banner(
     text: Signal<String>,
-    #[prop(into)] on_resume: Callback<()>,
-    #[prop(into)] on_discard: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <div class="rounded-2xl border border-sky-300 bg-sky-50 p-4" role="status">
-            <p class="mb-2">{move || text.get()}</p>
-            <div class="flex gap-2">
-                <button class=btn::PRIMARY on:click=move |_| on_resume.run(())>
-                    "続きから再開する"
-                </button>
-                <button class=btn::SECONDARY on:click=move |_| on_discard.run(())>
-                    "破棄する"
-                </button>
-            </div>
-        </div>
-    }
+    on_resume: Callback<()>,
+    on_discard: Callback<()>,
+) -> View {
+    el("div")
+        .class("rounded-2xl border border-sky-300 bg-sky-50 p-4")
+        .attr("role", "status")
+        .child(el("p").class("mb-2").dyn_text(move || text.get()))
+        .child(
+            el("div")
+                .class("flex gap-2")
+                .child(
+                    el("button")
+                        .class(btn::PRIMARY)
+                        .on("click", move |_| on_resume.run(()))
+                        .text("続きから再開する"),
+                )
+                .child(
+                    el("button")
+                        .class(btn::SECONDARY)
+                        .on("click", move |_| on_discard.run(()))
+                        .text("破棄する"),
+                ),
+        )
+        .into()
 }
 
 /// 画面の見出し（漢字・英単語・設定で共通）。左に戻る先と題、右に設定へのリンク。
 /// children は題の横に出すもの（テストの印・件数など）、actions は右に出す操作
-#[component]
-pub fn ScreenHeader(
-    #[prop(into)] title: Signal<String>,
+#[derive(Default)]
+pub struct Header {
+    pub title: Signal<String>,
     /// 戻る先（#/kanji など）。なければ出さない
-    #[prop(optional)]
-    back: Option<&'static str>,
-    #[prop(default = "戻る")] back_label: &'static str,
+    pub back: Option<&'static str>,
+    /// 戻るリンクの文字（なければ「戻る」）
+    pub back_label: Option<&'static str>,
     /// ホーム・トップの大きい題にする
-    #[prop(optional)]
-    large: bool,
+    pub large: bool,
     /// 右に「設定」へのリンクを出す
-    #[prop(optional)]
-    settings: bool,
-    #[prop(optional)] children: Option<Children>,
-    #[prop(optional)] actions: Option<Children>,
-) -> impl IntoView {
-    view! {
-        <header class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                {back
-                    .map(|b| {
-                        view! {
-                            <a href=b class=BACK_LINK>
-                                <Icon name=IconName::Prev class="size-5" />
-                                {back_label}
-                            </a>
-                        }
-                    })}
-                <h1 class=if large { "font-bold text-2xl" } else { "font-bold text-xl" }>{move || title.get()}</h1>
-                {children.map(|c| c())}
-            </div>
-            {actions.map(|c| c())}
-            {settings
-                .then(|| {
-                    view! {
-                        <a
-                            href="#/settings"
-                            class="inline-flex size-11 items-center justify-center rounded-lg text-stone-600"
-                            aria-label="設定"
-                            title="設定"
-                        >
-                            <Icon name=IconName::Settings class="size-7" />
-                        </a>
-                    }
-                })}
-        </header>
-    }
+    pub settings: bool,
+    pub children: Option<View>,
+    pub actions: Option<View>,
+}
+
+pub fn screen_header(h: Header) -> View {
+    let title = h.title;
+    el("header")
+        .class("flex flex-wrap items-center justify-between gap-x-3 gap-y-2")
+        .child(
+            el("div")
+                .class("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2")
+                .child(h.back.map(|b| {
+                    el("a")
+                        .attr("href", b)
+                        .class(BACK_LINK)
+                        .child(icon(IconName::Prev, "size-5"))
+                        .text(h.back_label.unwrap_or("戻る"))
+                }))
+                .child(
+                    el("h1")
+                        .class(if h.large {
+                            "font-bold text-2xl"
+                        } else {
+                            "font-bold text-xl"
+                        })
+                        .dyn_text(move || title.get()),
+                )
+                .child(h.children),
+        )
+        .child(h.actions)
+        .child(h.settings.then(|| {
+            el("a")
+                .attr("href", "#/settings")
+                .class("inline-flex size-11 items-center justify-center rounded-lg text-stone-600")
+                .attr("aria-label", "設定")
+                .attr("title", "設定")
+                .child(icon(IconName::Settings, "size-7"))
+        }))
+        .into()
 }
 
 /// 「〜問で始める」などのボタンを、画面の下に固定して出す。
 /// スマホでは横いっぱい、広い画面では右寄せ。主のボタンを最後に置く
-#[component]
-pub fn StartBar(children: Children) -> impl IntoView {
-    view! {
-        <div class="sticky bottom-0 z-10 -mx-4 border-t border-stone-200 bg-stone-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
-            <div class="mx-auto flex flex-col-reverse gap-2 *:max-sm:w-full sm:flex-row sm:justify-end">
-                {children()}
-            </div>
-        </div>
-    }
+pub fn start_bar(children: View) -> View {
+    el("div")
+        .class("sticky bottom-0 z-10 -mx-4 border-t border-stone-200 bg-stone-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm")
+        .child(
+            el("div")
+                .class("mx-auto flex flex-col-reverse gap-2 *:max-sm:w-full sm:flex-row sm:justify-end")
+                .child(children),
+        )
+        .into()
 }
 
 /// 画面の中の切り替え（統計の「まとめ / 苦手 / 1つずつ」など。漢字・英単語で共通）
-#[component]
-pub fn TabBar<K>(
+pub fn tab_bar<K: Copy + PartialEq + 'static>(
     tabs: Vec<(K, &'static str)>,
-    #[prop(into)] value: Signal<K>,
-    #[prop(into)] on_change: Callback<K>,
-) -> impl IntoView
-where
-    K: Copy + PartialEq + Send + Sync + 'static,
-{
-    view! {
-        <div class="flex flex-wrap gap-2" role="tablist">
-            {tabs
-                .into_iter()
+    value: Signal<K>,
+    on_change: Callback<K>,
+) -> View {
+    el("div")
+        .class("flex flex-wrap gap-2")
+        .attr("role", "tablist")
+        .children(
+            tabs.into_iter()
                 .map(|(k, label)| {
-                    view! {
-                        <button
-                            role="tab"
-                            aria-selected=move || (value.get() == k).to_string()
-                            class=move || {
-                                if value.get() == k {
-                                    "min-h-11 rounded-lg border px-4 border-stone-900 bg-stone-900 text-white"
-                                } else {
-                                    "min-h-11 rounded-lg border px-4 border-stone-300 bg-white"
-                                }
+                    let (v1, v2, cb) = (value.clone(), value.clone(), on_change.clone());
+                    el("button")
+                        .attr("role", "tab")
+                        .dyn_attr("aria-selected", move || Some((v1.get() == k).to_string()))
+                        .dyn_class(move || {
+                            if v2.get() == k {
+                                "min-h-11 rounded-lg border px-4 border-stone-900 bg-stone-900 text-white"
+                            } else {
+                                "min-h-11 rounded-lg border px-4 border-stone-300 bg-white"
                             }
-                            on:click=move |_| on_change.run(k)
-                        >
-                            {label}
-                        </button>
-                    }
+                            .to_string()
+                        })
+                        .on("click", move |_| cb.run(k))
+                        .text(label)
+                        .into()
                 })
-                .collect_view()}
-        </div>
-    }
+                .collect(),
+        )
+        .into()
 }
 
 /// 新しい版があるときの案内（トップ・漢字と英単語のホーム）
-#[component]
-pub fn UpdateBanner() -> impl IntoView {
+pub fn update_banner() -> View {
     let p = pwa();
-    view! {
-        <Show when=move || p.need_refresh.get()>
-            <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4" role="status">
-                <p>"新しい版があります。"</p>
-                <button class=btn::SECONDARY on:click=move |_| p.apply_update()>
-                    "更新する"
-                </button>
-            </div>
-        </Show>
-    }
+    show(
+        move || p.need_refresh.get(),
+        move || {
+            el("div")
+                .class("flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4")
+                .attr("role", "status")
+                .child(el("p").text("新しい版があります。"))
+                .child(
+                    el("button")
+                        .class(btn::SECONDARY)
+                        .on("click", move |_| p.apply_update())
+                        .text("更新する"),
+                )
+                .into()
+        },
+    )
 }
 
 /// 英語を読み上げるボタン（🔊）。読み上げに対応していない端末では出さない
-#[component]
-pub fn SpeakButton(
-    #[prop(into)] text: Signal<String>,
-    #[prop(into)] label: Signal<String>,
-    #[prop(default = "")] class: &'static str,
-) -> impl IntoView {
-    can_speak().then(|| {
-        view! {
-            <button
-                type="button"
-                class=format!(
-                    "inline-flex size-11 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-200 active:bg-stone-300 {class}",
-                )
-                aria-label=move || label.get()
-                title=move || label.get()
-                data-testid="speak"
-                on:click=move |_| speak(&text.get_untracked())
-            >
-                <Icon name=IconName::Speak class="size-6" />
-            </button>
-        }
-    })
+pub fn speak_button(text: Signal<String>, label: Signal<String>, class: &str) -> View {
+    if !can_speak() {
+        return View::None;
+    }
+    let l2 = label.clone();
+    el("button")
+        .attr("type", "button")
+        .class(&format!(
+            "inline-flex size-11 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-200 active:bg-stone-300 {class}",
+        ))
+        .dyn_attr("aria-label", move || Some(label.get()))
+        .dyn_attr("title", move || Some(l2.get()))
+        .attr("data-testid", "speak")
+        .on("click", move |_| speak(&text.get_untracked()))
+        .child(icon(IconName::Speak, "size-6"))
+        .into()
 }

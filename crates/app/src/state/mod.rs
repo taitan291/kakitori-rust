@@ -15,7 +15,7 @@ pub mod vocab;
 use std::cell::OnceCell;
 use std::future::Future;
 
-use leptos::prelude::Owner;
+use crate::reactive::Owner;
 
 thread_local! {
     static ROOT: OnceCell<Owner> = const { OnceCell::new() };
@@ -24,12 +24,12 @@ thread_local! {
 /// アプリ全体の持ち主。main で画面を作る前に呼ぶ
 pub fn init_root() {
     ROOT.with(|r| {
-        r.get_or_init(Owner::new);
+        r.get_or_init(Owner::new_root);
     });
 }
 
 pub fn root() -> Owner {
-    ROOT.with(|r| r.get_or_init(Owner::new).clone())
+    ROOT.with(|r| *r.get_or_init(Owner::new_root))
 }
 
 /// 画面をまたいで1つだけの値を作る関数を定義する（はじめて使うときに root の下で作る）

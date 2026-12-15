@@ -1,7 +1,6 @@
 //! 小さなハッシュルーター（設計計画書 2章）。#/setup などを画面の名前に対応させる
 
 use crate::reactive::Rw;
-use leptos::prelude::*;
 
 use crate::dom::{location_hash, window};
 use crate::global;
@@ -147,10 +146,14 @@ pub fn go(route: Route, replace: bool) {
 
 /// ハッシュが変わったら画面を合わせる（main で1回だけ呼ぶ）
 pub fn listen() {
-    let h = window_event_listener(leptos::ev::hashchange, move |_| {
-        set_route(Route::parse(&location_hash()))
+    // アプリが動くあいだずっと使うので外さない（root の下で付ける）
+    crate::state::root().with(|| {
+        crate::view::listen(
+            &window(),
+            "hashchange",
+            Box::new(|_| set_route(Route::parse(&location_hash()))),
+        )
     });
-    std::mem::forget(h);
 }
 
 #[cfg(test)]

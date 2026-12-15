@@ -3,11 +3,11 @@
 //! 確認のダイアログは App が waiting を見て出す
 
 use crate::reactive::Rw;
+use crate::reactive::*;
 use kakitori_core::types::{Mode, RangeSpec};
 use kakitori_core::vocab::paper::VocabPaper;
 use kakitori_core::vocab::records::VocabRange;
 use kakitori_core::vocab::sheet::SheetLayout;
-use leptos::prelude::*;
 
 use super::quiz::{HwQuiz, QuizKind, kanji_quiz, vocab_quiz};
 use super::router::{Route, go};
@@ -27,7 +27,7 @@ pub struct Waiting {
 #[derive(Clone, Copy)]
 pub struct Launcher {
     pub waiting: Rw<Option<Waiting>>,
-    action: StoredValue<Option<Action>, LocalStorage>,
+    action: StoredValue<Option<Action>>,
 }
 
 global!(

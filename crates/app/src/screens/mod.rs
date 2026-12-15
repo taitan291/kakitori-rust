@@ -1,16 +1,16 @@
 //! 画面（前の版の src/screens と App.svelte）
+//!
+//! Leptos をやめて web-sys で DOM を直接つくる形に移している途中（段 1: 試作）。
+//! 今はトップと漢字のホームだけを移した。ほかの画面のファイル（common.rs・write.rs・split.rs・vocab/ と
+//! kanji/ の home.rs 以外）は Leptos の版のままで、組み込んでいない。開くと「まだ移していません」と出す。
 
-pub mod common;
 pub mod kanji;
-pub mod split;
+pub mod top;
 pub mod ui;
-pub mod vocab;
-pub mod write;
 
-use crate::reactive::{Rw, effect, memo};
-use leptos::prelude::*;
+use crate::reactive::{Rw, StoredValue, effect, memo, untrack};
 
-use crate::components::{Dialog, LoadGate, btn};
+use crate::components::{btn, dialog, load_gate};
 use crate::state::kanji::{history, questions};
 use crate::state::launcher::launcher;
 use crate::state::quiz::{kanji_quiz, vocab_quiz};
@@ -18,14 +18,12 @@ use crate::state::router::{self, Route, current};
 use crate::state::vocab::{vocab_history, words};
 use crate::state::{LoadStatus, spawn};
 use crate::storage::repos::request_persist;
+use crate::view::{View, comp, dyn_view, el, many};
 
-#[component]
-pub fn App() -> impl IntoView {
+pub fn app() -> View {
     let startup_error = Rw::new(String::new());
     let vocab_error = Rw::new(String::new());
     let vocab_started = StoredValue::new(false);
-    // 開いた画面のプログラムが分けた wasm にあるなら、データと同時に読みはじめる（screens/split.rs）
-    split::start(router::current_untracked());
 
     spawn(async move {
         let (h, p, ()) = futures::join!(
@@ -115,16 +113,6 @@ pub fn App() -> impl IntoView {
         }
     });
 
-    // 最初の画面を出したら、ページを読み終えたあとで、ほかの画面の wasm を読んでおく（screens/split.rs）
-    let prefetched = StoredValue::new(false);
-    effect(move || {
-        let shown = kanji_ready.get() && (!current().is_vocab() || vocab_ready.get());
-        if shown && !prefetched.get_value() {
-            prefetched.set_value(true);
-            crate::dom::after_load(split::prefetch);
-        }
-    });
-
     // 「途中の回があります」の確認は、出した画面の上だけで聞く。別の画面へ移ったら閉じる
     effect(move || {
         current();
@@ -133,45 +121,67 @@ pub fn App() -> impl IntoView {
 
     let l = launcher();
     let noun = move || l.waiting.with(|w| w.map(|w| w.noun).unwrap_or("回"));
-    view! {
-        {move || {
+    many([
+        dyn_view(move || {
             let r = current();
             if r == Route::Top {
-                view! { <common::TopScreen /> }.into_any()
+                comp(top::top_screen)
             } else if r.is_vocab() {
-                view! {
-                    <LoadGate error=vocab_err error_title="英単語のデータを読み込めませんでした" ready=vocab_ready>
-                        {move || split::screen(r)}
-                    </LoadGate>
-                }
-                    .into_any()
+                load_gate(
+                    move || vocab_err.get(),
+                    "英単語のデータを読み込めませんでした",
+                    move || vocab_ready.get(),
+                    move || not_ported(r),
+                )
             } else {
-                view! {
-                    <LoadGate error=kanji_error error_title="漢字のデータを読み込めませんでした" ready=kanji_ready>
-                        {move || split::screen(r)}
-                    </LoadGate>
-                }
-                    .into_any()
+                load_gate(
+                    move || kanji_error.get(),
+                    "漢字のデータを読み込めませんでした",
+                    move || kanji_ready.get(),
+                    move || kanji::screen(r),
+                )
             }
-        }}
-        <Dialog
-            open=Signal::derive(move || l.waiting.with(Option::is_some))
-            title=Signal::derive(move || format!("途中の{}があります", noun()))
-            actions=move || {
-                view! {
-                    <button class=btn::SECONDARY on:click=move |_| l.cancel()>
-                        "やめる"
-                    </button>
-                    <button class=btn::DANGER on:click=move |_| l.confirm()>
-                        "破棄して始める"
-                    </button>
-                }
-            }
-        >
-            {move || {
-                let n = noun();
-                format!("採点が終わっていない{n}があります。破棄して新しく始めますか？（破棄した{n}は統計に記録されません）")
-            }}
-        </Dialog>
-    }
+        }),
+        dialog(
+            move || l.waiting.with(Option::is_some),
+            move || format!("途中の{}があります", noun()),
+            Some(std::rc::Rc::new(move || {
+                el("div")
+                    .dyn_text(move || {
+                        let n = noun();
+                        format!("採点が終わっていない{n}があります。破棄して新しく始めますか？（破棄した{n}は統計に記録されません）")
+                    })
+                    .into()
+            })),
+            move || {
+                many([
+                    el("button")
+                        .class(btn::SECONDARY)
+                        .on("click", move |_| l.cancel())
+                        .text("やめる")
+                        .into(),
+                    el("button")
+                        .class(btn::DANGER)
+                        .on("click", move |_| l.confirm())
+                        .text("破棄して始める")
+                        .into(),
+                ])
+            },
+        ),
+    ])
+}
+
+/// まだ移していない画面（段 1 の試作のあいだだけ）
+pub fn not_ported(r: Route) -> View {
+    el("main")
+        .class("p-6")
+        .attr("data-testid", "not-ported")
+        .child(el("p").text(&format!("この画面（{}）はまだ移していません。", r.hash())))
+        .child(
+            el("a")
+                .attr("href", "#/kanji")
+                .class(btn::SECONDARY)
+                .text("漢字のホームへ"),
+        )
+        .into()
 }

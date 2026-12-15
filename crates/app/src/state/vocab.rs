@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use futures::FutureExt;
 use futures::future::{LocalBoxFuture, Shared};
 
+use crate::reactive::*;
 use kakitori_core::backup::MergePlan;
 use kakitori_core::config::GRADUATE_STREAK;
 use kakitori_core::platform::now_ms;
@@ -22,7 +23,6 @@ use kakitori_core::vocab::words::{
     Word, blank_info, is_typed_correct, make_choices, normalize_answer, normalize_typed,
     parse_words, spellings_by_meaning,
 };
-use leptos::prelude::*;
 
 use super::LoadStatus;
 use super::data::{FetchError, fetch_data, load_test_index};
