@@ -6,8 +6,6 @@
     clippy::type_complexity,
     clippy::redundant_closure
 )]
-// 段 1（試作）のあいだだけ。まだ移していない画面が使う state の関数が使われずに残るため
-#![allow(dead_code)]
 
 mod components;
 mod dom;

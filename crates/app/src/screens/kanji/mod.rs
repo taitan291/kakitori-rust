@@ -37,6 +37,11 @@ pub fn screen(r: Route) -> View {
     }
 }
 
+/// 漢字のホーム（最初に読む wasm に入れる）
+pub fn home() -> View {
+    home::home_screen()
+}
+
 /// 例文。yomi の部分を太字にする（仕様書 9.1）。vertical なら縦書き
 pub fn furu_text(furu: &str, yomi: &str, vertical: bool, class: &str) -> El {
     let p = split_furu(furu, yomi);

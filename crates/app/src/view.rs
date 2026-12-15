@@ -159,22 +159,10 @@ impl El {
         self
     }
 
-    /// 決まったプロパティ（value など）
-    pub fn prop(self, name: &str, value: &JsValue) -> Self {
-        set_prop(&self.0, name, value);
-        self
-    }
-
     /// 値が変わったら書きかわる文字列のプロパティ（value など）
     pub fn dyn_prop_str(self, name: &'static str, f: impl Fn() -> String + 'static) -> Self {
         let e = self.0.clone();
         effect(move || set_prop(&e, name, &JsValue::from_str(&f())));
-        self
-    }
-
-    /// 要素を渡して、その場で何かをする（参照を取っておくなど）
-    pub fn with(self, f: impl FnOnce(&Element)) -> Self {
-        f(&self.0);
         self
     }
 
@@ -197,6 +185,22 @@ impl El {
     /// 中身を HTML の文字列で入れる（アイコンの SVG など、決まったものだけ）
     pub fn inner_html(self, html: &str) -> Self {
         self.0.set_inner_html(html);
+        self
+    }
+
+    /// 値が変わったら書きかわる property（数など）
+    pub fn dyn_prop(self, name: &'static str, f: impl Fn() -> JsValue + 'static) -> Self {
+        let e = self.0.clone();
+        effect(move || {
+            let _ = js_sys::Reflect::set(&e, &JsValue::from_str(name), &f());
+        });
+        self
+    }
+
+    /// 値が変わったら書きかわる中身の HTML
+    pub fn dyn_inner_html(self, f: impl Fn() -> String + 'static) -> Self {
+        let e = self.0.clone();
+        effect(move || e.set_inner_html(&f()));
         self
     }
 
@@ -255,10 +259,6 @@ impl El {
     /// 条件が true のあいだだけ中身を出す（Leptos の Show）
     pub fn show(self, when: impl Fn() -> bool + 'static, f: impl Fn() -> View + 'static) -> Self {
         self.child(show(when, f))
-    }
-
-    pub fn into_view(self) -> View {
-        self.into()
     }
 }
 

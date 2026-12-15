@@ -3,30 +3,29 @@
 //! 2本指、「移動」の道具（または設定の「ペンだけで書く」のときの指）で動かす。
 //! PDF（問題だけ / 書き込みつき）をダウンロードできる。
 
-use crate::reactive::{Rw, effect, memo};
+use crate::reactive::{Callback, Rw, Signal, StoredValue, memo, on_cleanup};
 use kakitori_core::ink::{ERASER_WIDTH, Op, Tool, clear_all, redo_step, undo_step};
 use kakitori_core::vocab::sheet::{circled, sheet_answer_text};
-use leptos::html;
-use leptos::prelude::*;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 
-use super::paper::SheetPaper;
+use super::paper::sheet_paper;
 use super::sheet::{SheetFileKind, download_pdf, sheet_pdf};
-use crate::components::quiz::ToolBar;
-use crate::components::{Icon, IconName, btn};
+use crate::components::quiz::{ToolBar, tool_bar};
+use crate::components::{IconName, btn, icon};
 use crate::dom::{
     InkShortcut, cancel_animation_frame, document, ink_shortcut, on_event_nonpassive,
     on_window_keydown, request_animation_frame, should_ignore_key, window,
 };
-use crate::handwriting::SheetInk;
 use crate::handwriting::canvas::watch_size;
+use crate::handwriting::{Sheet, sheet_ink};
 use crate::screens::ui::guard_route;
-use crate::screens::write::{Finish, FinishDialogs};
+use crate::screens::write::{Finish, finish_dialogs};
 use crate::state::quiz::vocab_quiz;
 use crate::state::router::Route;
 use crate::state::settings::settings;
 use crate::state::spawn;
 use crate::state::vocab::words;
+use crate::view::{View, dyn_view, el, many, show, untrack};
 
 /// 紙面の太さは紙の幅に対する割合なので、1問ずつの欄より細くする
 const PEN_SCALE: f64 = 0.2;
@@ -48,15 +47,14 @@ fn from_slider(v: f64) -> f64 {
 
 const ZOOM_BTN: &str = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 bg-white disabled:opacity-40";
 
-#[component]
-pub fn SheetScreen() -> impl IntoView {
+pub fn sheet_screen() -> View {
     let quiz = vocab_quiz();
     let tool = Rw::new(Tool::Pen);
     let hand = Rw::new(false);
     let zoom = Rw::new(1.0_f64);
     let fit_width = Rw::new(0.0_f64);
-    let scroller = NodeRef::<html::Div>::new();
-    let page = NodeRef::<html::Div>::new();
+    let scroller = StoredValue::new(None::<web_sys::HtmlElement>);
+    let page = StoredValue::new(None::<web_sys::HtmlElement>);
     let redo = Rw::new(Vec::<Op>::new());
     let finish = Finish::new(quiz, Route::EnGrade, Route::En);
     let pdf_busy = Rw::new(false);
@@ -67,7 +65,7 @@ pub fn SheetScreen() -> impl IntoView {
     let sheet = memo(move || quiz.sheet.get());
     let ops = quiz.page_ink;
     let total = memo(move || quiz.len());
-    let size = Signal::derive(move || (fit_width.get() * zoom.get()).max(200.0));
+    let size = memo(move || (fit_width.get() * zoom.get()).max(200.0));
     // 「分からない」を押した問題の正しい答え（紙面に赤で書く）。ほかの問題は空
     let shown_answers = memo(move || {
         let ids = quiz.quiz.with(|q| {
@@ -91,16 +89,6 @@ pub fn SheetScreen() -> impl IntoView {
 
     guard_route(quiz, Route::EnSheet);
 
-    // 「幅に合わせる」の大きさ（紙面の外に少し余白）
-    let watch = StoredValue::new_local(None);
-    effect(move || {
-        let Some(el) = scroller.get() else { return };
-        let e2 = el.clone();
-        watch.set_value(watch_size(&el, move |_, _| {
-            fit_width.set((e2.client_width() as f64 - 16.0).min(1100.0))
-        }));
-    });
-
     let set_ink = move |next: Vec<Op>, next_redo: Vec<Op>| {
         quiz.set_page_ink(next);
         redo.set(next_redo);
@@ -118,15 +106,15 @@ pub fn SheetScreen() -> impl IntoView {
 
     // 紙面の左上が、スクロールする枠のどこに見えているか
     let page_origin = move || {
-        let el = scroller.get_untracked()?;
-        let pg = page.get_untracked()?;
+        let el = scroller.try_with_value(Clone::clone).flatten()?;
+        let pg = page.try_with_value(Clone::clone).flatten()?;
         let r = el.get_bounding_client_rect();
         let pr = pg.get_bounding_client_rect();
         Some((pr.left() - r.left(), pr.top() - r.top()))
     };
     // 倍率を変えて描き直す。見えている所の真ん中が動かないようにスクロールを合わせる
     let zoom_to = move |next: f64| {
-        let Some(el) = scroller.get_untracked() else {
+        let Some(el) = scroller.try_with_value(Clone::clone).flatten() else {
             return;
         };
         let z = clamp_zoom(next);
@@ -143,7 +131,7 @@ pub fn SheetScreen() -> impl IntoView {
         let s1 = size.get_untracked();
         // 画面の描き直しを待たずに大きさを当てて、新しい位置を測る
         if let (Some(pg), Some(h)) = (
-            page.get_untracked(),
+            page.try_with_value(Clone::clone).flatten(),
             sheet.with_untracked(|s| s.as_ref().map(|s| s.height)),
         ) {
             let st = web_sys::HtmlElement::style(&pg);
@@ -181,7 +169,7 @@ pub fn SheetScreen() -> impl IntoView {
         }));
     };
     on_cleanup(move || {
-        if let Some(f) = zoom_frame.try_get_value().filter(|f| *f != 0) {
+        if let Some(f) = zoom_frame.try_with_value(|f| *f).filter(|f| *f != 0) {
             cancel_animation_frame(f);
         }
     });
@@ -267,214 +255,329 @@ pub fn SheetScreen() -> impl IntoView {
     });
 
     let toggle_details = |sig: Rw<bool>| {
-        move |e: web_sys::Event| sig.set(event_target::<web_sys::HtmlDetailsElement>(&e).open())
+        move |e: web_sys::Event| {
+            if let Some(d) = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+            {
+                sig.set(d.open());
+            }
+        }
     };
-
-    let body = move || {
-        let s = sheet.get()?;
-        quiz.quiz.with(Option::is_some).then_some(())?;
-        let h = s.height;
-        let boxes = s.answers.clone();
-        let layout = s.clone();
-        Some(view! {
-            <div class="flex h-dvh touch-pan-x touch-pan-y flex-col gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-                // 1段目: 中断・PDF・採点へ。2段目: 道具。いちばん下: 拡大・縮小のバー（指が届きやすい所）
-                <div class="flex items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
-                    <button class=format!("{} shrink-0 px-0", btn::SMALL) aria-label="中断" title="中断" on:click=move |_| finish.confirm_quit.set(true)>
-                        <Icon name=IconName::Close />
-                    </button>
-                    <span class="font-bold max-md:hidden">{move || format!("小テスト {}問", total.get())}</span>
-                    <details class="relative" prop:open=move || menu_open.get() on:toggle=toggle_details(menu_open)>
-                        <summary
-                            class=format!("{ZOOM_BTN} cursor-pointer list-none gap-1 px-2 [&::-webkit-details-marker]:hidden")
-                            aria-label="PDF"
-                        >
-                            <Icon name=IconName::Pdf />
-                            <span class="text-sm max-sm:hidden">"PDF"</span>
-                        </summary>
-                        <div class="absolute left-0 z-20 mt-1 grid w-60 gap-1 rounded-xl border border-stone-300 bg-white p-2 shadow-lg max-sm:-left-24">
-                            <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(false)>
-                                "問題をダウンロード"
-                            </button>
-                            <button class=btn::SMALL disabled=move || pdf_busy.get() on:click=move |_| download(true)>
-                                "書き込みつきでダウンロード"
-                            </button>
-                            <Show when=move || ops.with(Vec::is_empty)>
-                                <button
-                                    class="mt-1 border-t border-stone-200 pt-2 text-sm text-stone-600 underline"
-                                    on:click=move |_| quiz.use_cards()
-                                >
-                                    "紙面ではなく1問ずつの画面で解く"
-                                </button>
-                            </Show>
-                        </div>
-                    </details>
-                    // 「分からない」（2026-12-08 ユーザー要望）: 問題の番号を押すと×で決め、紙面に正しい答えを赤で書く
-                    <details class="relative" prop:open=move || dont_know_open.get() on:toggle=toggle_details(dont_know_open)>
-                        <summary
-                            class=format!("{ZOOM_BTN} cursor-pointer list-none px-2 text-sm whitespace-nowrap [&::-webkit-details-marker]:hidden")
-                            data-testid="dont-know"
-                        >
-                            "分からない"
-                        </summary>
-                        <div class="absolute left-0 z-20 mt-1 w-64 rounded-xl border border-stone-300 bg-white p-2 shadow-lg max-sm:-left-28">
-                            <p class="mb-2 text-sm text-stone-600">"分からない問題を押すと、×にして答えを赤で出します。"</p>
-                            <div class="grid grid-cols-5 gap-1">
-                                {move || {
-                                    (0..total.get())
-                                        .map(|i| {
-                                            let gave = move || quiz.gave_up_at(i);
-                                            view! {
-                                                <button
-                                                    class=move || {
-                                                        format!(
-                                                            "min-h-11 rounded-lg border text-lg {}",
-                                                            if gave() { "border-red-600 bg-red-50 text-red-700" } else { "border-stone-300 bg-white" },
-                                                        )
-                                                    }
-                                                    aria-label=format!("{}問目を分からないにする", i + 1)
-                                                    aria-pressed=move || gave().to_string()
-                                                    disabled=gave
-                                                    on:click=move |_| quiz.give_up(i)
-                                                >
-                                                    {circled(i)}
-                                                </button>
-                                            }
-                                        })
-                                        .collect_view()
-                                }}
-                            </div>
-                        </div>
-                    </details>
-                    <span class="flex-1"></span>
-                    <button
-                        class="inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-3 font-bold whitespace-nowrap text-white"
-                        aria-label="採点へ進む"
-                        on:click=move |_| finish.to_grading(false)
-                    >
-                        "採点へ"
-                        <span class="max-sm:hidden">"進む"</span>
-                    </button>
-                </div>
-                <div class="px-2 sm:px-3">
-                    <ToolBar
-                        tool=Signal::derive(move || if hand.get() { Tool::Pen } else { tool.get() })
-                        can_undo=Signal::derive(move || ops.with(|o| !o.is_empty()))
-                        can_redo=Signal::derive(move || redo.with(|r| !r.is_empty()))
-                        on_tool=move |t| {
-                            tool.set(t);
-                            hand.set(false);
-                        }
-                        on_undo=move |_| undo_ink()
-                        on_redo=move |_| redo_ink()
-                        on_clear=move |_| set_ink(ops.with_untracked(|o| clear_all(o)), vec![])
-                        hand=(Signal::from(hand), Callback::new(move |_| hand.update(|h| *h = !*h)))
-                    />
-                </div>
-                {move || {
-                    let e = pdf_error.get();
-                    (!e.is_empty()).then(|| view! { <p class="px-3 text-sm text-red-700" role="alert">{e}</p> })
-                }}
-                {move || {
-                    let e = quiz.save_error.get();
-                    (!e.is_empty()).then(|| view! { <p class="px-3 text-sm text-red-700" role="alert">{format!("保存できませんでした: {e}")}</p> })
-                }}
-                <div node_ref=scroller class="min-h-0 flex-1 overflow-auto bg-stone-200 p-2" data-testid="sheet-scroller">
-                    <Show when=move || { fit_width.get() > 0.0 }>
-                        <div
-                            node_ref=page
-                            class="relative mx-auto bg-white shadow-md"
-                            style:width=move || format!("{}px", size.get())
-                            style:height=move || format!("{}px", size.get() * h)
-                            data-testid="sheet-page"
-                        >
-                            <SheetPaper layout=layout.clone() answers=Signal::derive(move || Some(shown_answers.get())) />
-                            // 答えを書く場所（見えない。自動テストで場所を知るため）
-                            {boxes
-                                .iter()
-                                .enumerate()
-                                .map(|(i, r)| {
-                                    let r = *r;
-                                    view! {
-                                        <div
-                                            class="pointer-events-none absolute"
-                                            style:left=move || format!("{}px", r.x * size.get())
-                                            style:top=move || format!("{}px", r.y * size.get())
-                                            style:width=move || format!("{}px", r.w * size.get())
-                                            style:height=move || format!("{}px", r.h * size.get())
-                                            data-testid="answer-box"
-                                            data-index=i
-                                            aria-hidden="true"
-                                        ></div>
-                                    }
-                                })
-                                .collect_view()}
-                            <SheetInk
-                                ops=ops
-                                size=size
-                                aspect=h
-                                tool=Signal::derive(move || if hand.get() { Tool::Pen } else { tool.get() })
-                                width=Signal::derive(move || {
-                                    (if tool.get() == Tool::Pen { settings().with(|s| s.pen_width.value()) } else { ERASER_WIDTH }) * PEN_SCALE
-                                })
-                                pen_only=Signal::derive(move || settings().with(|s| s.pen_only))
-                                pan_mode=hand
-                                on_pan=move |(dx, dy): (f64, f64)| {
-                                    if let Some(el) = scroller.get_untracked() {
-                                        el.set_scroll_left(el.scroll_left() + dx as i32);
-                                        el.set_scroll_top(el.scroll_top() + dy as i32);
-                                    }
-                                }
-                                on_change=move |o| set_ink(o, vec![])
-                            />
-                        </div>
-                    </Show>
-                </div>
-                <div class="flex items-center justify-center gap-1.5 px-2 sm:gap-2 sm:px-3" role="group" aria-label="拡大・縮小">
-                    <button
-                        class=ZOOM_BTN
-                        aria-label="縮小"
-                        title="縮小（−）"
-                        disabled=move || zoom.get() <= MIN_ZOOM
-                        on:click=move |_| step_zoom(-1)
-                    >
-                        <Icon name=IconName::ZoomOut />
-                    </button>
-                    <input
-                        type="range"
-                        class="h-11 min-w-0 flex-1 cursor-pointer accent-stone-900 sm:max-w-96"
-                        min="0"
-                        max=SLIDER_MAX
-                        step="any"
-                        prop:value=move || to_slider(zoom.get())
-                        aria-label="倍率"
-                        aria-valuetext=move || format!("{}%", (zoom.get() * 100.0).round())
-                        on:input=move |e| on_slide(event_target::<web_sys::HtmlInputElement>(&e).value_as_number())
-                        data-testid="zoom-slider"
-                    />
-                    <button
-                        class=ZOOM_BTN
-                        aria-label="拡大"
-                        title="拡大（＋）"
-                        disabled=move || { zoom.get() >= MAX_ZOOM }
-                        on:click=move |_| step_zoom(1)
-                    >
-                        <Icon name=IconName::ZoomIn />
-                    </button>
-                    <span class="w-12 text-center text-sm tabular-nums sm:w-14 sm:text-base" data-testid="zoom">
-                        {move || format!("{}%", (zoom.get() * 100.0).round())}
-                    </span>
-                    <button class=format!("{ZOOM_BTN} gap-1 px-2") aria-label="幅に合わせる" title="幅に合わせる（0）" on:click=move |_| zoom_to(1.0)>
-                        <Icon name=IconName::FitWidth />
-                        <span class="text-sm max-lg:hidden">"幅に合わせる"</span>
-                    </button>
-                </div>
-            </div>
+    let error_line = move |f: Box<dyn Fn() -> String>| {
+        dyn_view(move || {
+            let e = f();
+            if e.is_empty() {
+                return View::None;
+            }
+            el("p")
+                .class("px-3 text-sm text-red-700")
+                .attr("role", "alert")
+                .text(&e)
+                .into()
         })
     };
 
-    view! {
-        {body}
-        <FinishDialogs finish=finish />
-    }
+    let top_bar = move || -> View {
+        el("div")
+            .class("flex items-center gap-1.5 px-2 sm:gap-2 sm:px-3")
+            .child(
+                el("button")
+                    .class(&format!("{} shrink-0 px-0", btn::SMALL))
+                    .attr("aria-label", "中断")
+                    .attr("title", "中断")
+                    .on("click", move |_| finish.confirm_quit.set(true))
+                    .child(icon(IconName::Close, "size-6")),
+            )
+            .child(
+                el("span")
+                    .class("font-bold max-md:hidden")
+                    .dyn_text(move || format!("小テスト {}問", total.get())),
+            )
+            .child(
+                el("details")
+                    .class("relative")
+                    .dyn_prop_bool("open", move || menu_open.get())
+                    .on("toggle", toggle_details(menu_open))
+                    .child(
+                        el("summary")
+                            .class(&format!(
+                                "{ZOOM_BTN} cursor-pointer list-none gap-1 px-2 [&::-webkit-details-marker]:hidden"
+                            ))
+                            .attr("aria-label", "PDF")
+                            .child(icon(IconName::Pdf, "size-6"))
+                            .child(el("span").class("text-sm max-sm:hidden").text("PDF")),
+                    )
+                    .child(
+                        el("div")
+                            .class("absolute left-0 z-20 mt-1 grid w-60 gap-1 rounded-xl border border-stone-300 bg-white p-2 shadow-lg max-sm:-left-24")
+                            .child(
+                                el("button")
+                                    .class(btn::SMALL)
+                                    .dyn_bool_attr("disabled", move || pdf_busy.get())
+                                    .on("click", move |_| download(false))
+                                    .text("問題をダウンロード"),
+                            )
+                            .child(
+                                el("button")
+                                    .class(btn::SMALL)
+                                    .dyn_bool_attr("disabled", move || pdf_busy.get())
+                                    .on("click", move |_| download(true))
+                                    .text("書き込みつきでダウンロード"),
+                            )
+                            .child(show(
+                                move || ops.with(Vec::is_empty),
+                                move || {
+                                    el("button")
+                                        .class("mt-1 border-t border-stone-200 pt-2 text-sm text-stone-600 underline")
+                                        .on("click", move |_| quiz.use_cards())
+                                        .text("紙面ではなく1問ずつの画面で解く")
+                                        .into()
+                                },
+                            )),
+                    ),
+            )
+            // 「分からない」（2026-12-08 ユーザー要望）: 問題の番号を押すと×で決め、紙面に正しい答えを赤で書く
+            .child(
+                el("details")
+                    .class("relative")
+                    .dyn_prop_bool("open", move || dont_know_open.get())
+                    .on("toggle", toggle_details(dont_know_open))
+                    .child(
+                        el("summary")
+                            .class(&format!(
+                                "{ZOOM_BTN} cursor-pointer list-none px-2 text-sm whitespace-nowrap [&::-webkit-details-marker]:hidden"
+                            ))
+                            .attr("data-testid", "dont-know")
+                            .text("分からない"),
+                    )
+                    .child(
+                        el("div")
+                            .class("absolute left-0 z-20 mt-1 w-64 rounded-xl border border-stone-300 bg-white p-2 shadow-lg max-sm:-left-28")
+                            .child(
+                                el("p")
+                                    .class("mb-2 text-sm text-stone-600")
+                                    .text("分からない問題を押すと、×にして答えを赤で出します。"),
+                            )
+                            .child(el("div").class("grid grid-cols-5 gap-1").dyn_view(move || {
+                                let n = total.get();
+                                untrack(|| {
+                                    many((0..n).map(|i| {
+                                        let gave = move || quiz.gave_up_at(i);
+                                        el("button")
+                                            .dyn_class(move || {
+                                                format!(
+                                                    "min-h-11 rounded-lg border text-lg {}",
+                                                    if gave() {
+                                                        "border-red-600 bg-red-50 text-red-700"
+                                                    } else {
+                                                        "border-stone-300 bg-white"
+                                                    },
+                                                )
+                                            })
+                                            .attr("aria-label", &format!("{}問目を分からないにする", i + 1))
+                                            .dyn_attr("aria-pressed", move || Some(gave().to_string()))
+                                            .dyn_bool_attr("disabled", gave)
+                                            .on("click", move |_| quiz.give_up(i))
+                                            .text(&circled(i))
+                                            .into()
+                                    }))
+                                })
+                            })),
+                    ),
+            )
+            .child(el("span").class("flex-1"))
+            .child(
+                el("button")
+                    .class("inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-3 font-bold whitespace-nowrap text-white")
+                    .attr("aria-label", "採点へ進む")
+                    .on("click", move |_| finish.to_grading(false))
+                    .text("採点へ")
+                    .child(el("span").class("max-sm:hidden").text("進む")),
+            )
+            .into()
+    };
+
+    let zoom_bar = move || -> View {
+        el("div")
+            .class("flex items-center justify-center gap-1.5 px-2 sm:gap-2 sm:px-3")
+            .attr("role", "group")
+            .attr("aria-label", "拡大・縮小")
+            .child(
+                el("button")
+                    .class(ZOOM_BTN)
+                    .attr("aria-label", "縮小")
+                    .attr("title", "縮小（−）")
+                    .dyn_bool_attr("disabled", move || zoom.get() <= MIN_ZOOM)
+                    .on("click", move |_| step_zoom(-1))
+                    .child(icon(IconName::ZoomOut, "size-6")),
+            )
+            .child(
+                el("input")
+                    .attr("type", "range")
+                    .class("h-11 min-w-0 flex-1 cursor-pointer accent-stone-900 sm:max-w-96")
+                    .attr("min", "0")
+                    .attr("max", &SLIDER_MAX.to_string())
+                    .attr("step", "any")
+                    .dyn_prop("value", move || JsValue::from_f64(to_slider(zoom.get())))
+                    .attr("aria-label", "倍率")
+                    .dyn_attr("aria-valuetext", move || {
+                        Some(format!("{}%", (zoom.get() * 100.0).round()))
+                    })
+                    .on("input", move |e| {
+                        if let Some(i) = e
+                            .target()
+                            .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+                        {
+                            on_slide(i.value_as_number())
+                        }
+                    })
+                    .attr("data-testid", "zoom-slider"),
+            )
+            .child(
+                el("button")
+                    .class(ZOOM_BTN)
+                    .attr("aria-label", "拡大")
+                    .attr("title", "拡大（＋）")
+                    .dyn_bool_attr("disabled", move || zoom.get() >= MAX_ZOOM)
+                    .on("click", move |_| step_zoom(1))
+                    .child(icon(IconName::ZoomIn, "size-6")),
+            )
+            .child(
+                el("span")
+                    .class("w-12 text-center text-sm tabular-nums sm:w-14 sm:text-base")
+                    .attr("data-testid", "zoom")
+                    .dyn_text(move || format!("{}%", (zoom.get() * 100.0).round())),
+            )
+            .child(
+                el("button")
+                    .class(&format!("{ZOOM_BTN} gap-1 px-2"))
+                    .attr("aria-label", "幅に合わせる")
+                    .attr("title", "幅に合わせる（0）")
+                    .on("click", move |_| zoom_to(1.0))
+                    .child(icon(IconName::FitWidth, "size-6"))
+                    .child(
+                        el("span")
+                            .class("text-sm max-lg:hidden")
+                            .text("幅に合わせる"),
+                    ),
+            )
+            .into()
+    };
+
+    let has_quiz = memo(move || quiz.quiz.with(Option::is_some));
+    let body = move || -> View {
+        let Some(s) = sheet.get() else {
+            return View::None;
+        };
+        if !has_quiz.get() {
+            return View::None;
+        }
+        untrack(move || {
+            let h = s.height;
+            let boxes = s.answers.clone();
+            let layout = s.clone();
+            let scroll_box = el("div")
+                .class("min-h-0 flex-1 overflow-auto bg-stone-200 p-2")
+                .attr("data-testid", "sheet-scroller");
+            let sc = scroll_box.0.clone();
+            scroller.set_value(sc.clone().dyn_into::<web_sys::HtmlElement>().ok());
+            // 「幅に合わせる」の大きさ（紙面の外に少し余白）
+            let e2 = sc.clone();
+            let watch = StoredValue::new(watch_size(&sc, move |_, _| {
+                fit_width.set((e2.client_width() as f64 - 16.0).min(1100.0))
+            }));
+            let _ = watch;
+            let page_view = move || -> View {
+                let (s1, s2) = (size, size);
+                let pg = el("div")
+                    .class("relative mx-auto bg-white shadow-md")
+                    .dyn_style("width", move || Some(format!("{}px", s1.get())))
+                    .dyn_style("height", move || Some(format!("{}px", s2.get() * h)))
+                    .attr("data-testid", "sheet-page");
+                page.set_value(pg.0.clone().dyn_into::<web_sys::HtmlElement>().ok());
+                pg.child(sheet_paper(
+                    layout.clone(),
+                    Some(Signal::derive(move || Some(shown_answers.get()))),
+                ))
+                // 答えを書く場所（見えない。自動テストで場所を知るため）
+                .children(
+                    boxes
+                        .iter()
+                        .enumerate()
+                        .map(|(i, r)| {
+                            let r = *r;
+                            let (a, b, c, d) = (size, size, size, size);
+                            el("div")
+                                .class("pointer-events-none absolute")
+                                .dyn_style("left", move || Some(format!("{}px", r.x * a.get())))
+                                .dyn_style("top", move || Some(format!("{}px", r.y * b.get())))
+                                .dyn_style("width", move || Some(format!("{}px", r.w * c.get())))
+                                .dyn_style("height", move || Some(format!("{}px", r.h * d.get())))
+                                .attr("data-testid", "answer-box")
+                                .attr("data-index", &i.to_string())
+                                .attr("aria-hidden", "true")
+                                .into()
+                        })
+                        .collect(),
+                )
+                .child(sheet_ink(Sheet {
+                    ops: ops.into(),
+                    size: size.into(),
+                    aspect: h,
+                    tool: Signal::derive(move || if hand.get() { Tool::Pen } else { tool.get() }),
+                    width: Signal::derive(move || {
+                        (if tool.get() == Tool::Pen {
+                            settings().with(|s| s.pen_width.value())
+                        } else {
+                            ERASER_WIDTH
+                        }) * PEN_SCALE
+                    }),
+                    pen_only: Signal::derive(move || settings().with(|s| s.pen_only)),
+                    pan_mode: hand.into(),
+                    on_pan: Callback::new(move |(dx, dy): (f64, f64)| {
+                        if let Some(el) = scroller.try_with_value(Clone::clone).flatten() {
+                            el.set_scroll_left(el.scroll_left() + dx as i32);
+                            el.set_scroll_top(el.scroll_top() + dy as i32);
+                        }
+                    }),
+                    on_change: Callback::new(move |o| set_ink(o, vec![])),
+                }))
+                .into()
+            };
+            el("div")
+                .class("flex h-dvh touch-pan-x touch-pan-y flex-col gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]")
+                // 1段目: 中断・PDF・採点へ。2段目: 道具。いちばん下: 拡大・縮小のバー（指が届きやすい所）
+                .child(top_bar())
+                .child(el("div").class("px-2 sm:px-3").child(tool_bar(ToolBar {
+                    tool: Signal::derive(move || if hand.get() { Tool::Pen } else { tool.get() }),
+                    can_undo: Signal::derive(move || ops.with(|o| !o.is_empty())),
+                    can_redo: Signal::derive(move || redo.with(|r| !r.is_empty())),
+                    on_tool: Callback::new(move |t| {
+                        tool.set(t);
+                        hand.set(false);
+                    }),
+                    on_undo: Callback::new(move |_| undo_ink()),
+                    on_redo: Callback::new(move |_| redo_ink()),
+                    on_clear: Callback::new(move |_| {
+                        set_ink(ops.with_untracked(|o| clear_all(o)), vec![])
+                    }),
+                    hand: Some((hand.into(), Callback::new(move |_| hand.update(|h| *h = !*h)))),
+                })))
+                .child(error_line(Box::new(move || pdf_error.get())))
+                .child(error_line(Box::new(move || {
+                    let e = quiz.save_error.get();
+                    if e.is_empty() {
+                        e
+                    } else {
+                        format!("保存できませんでした: {e}")
+                    }
+                })))
+                .child(scroll_box.child(show(move || fit_width.get() > 0.0, page_view)))
+                .child(zoom_bar())
+                .into()
+        })
+    };
+
+    many([dyn_view(body), finish_dialogs(finish, false)])
 }

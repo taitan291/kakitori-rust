@@ -1,13 +1,13 @@
 //! 紙の小テストの紙面（仕様書 13.4.1）。前の版の SheetPaper.svelte・SheetCrop.svelte。
 //! 紙面は SVG で出す（拡大してもぼやけない）。座標は紙の幅を 1 とする割合なので、SVG では 1000 倍して使う
 
-use crate::reactive::memo;
+use crate::reactive::{Signal, memo};
 use kakitori_core::ink::{Op, Rect, crop_ops};
 use kakitori_core::vocab::sheet::{SHEET_FONT, SheetItem, SheetLayout};
-use leptos::prelude::*;
 
 use super::sheet::{ANSWER_COLOR, canvas_measure, fit_answer};
-use crate::handwriting::InkView;
+use crate::handwriting::{Ink, ink_view};
+use crate::view::{View, el};
 
 const K: f64 = 1000.0;
 
@@ -105,51 +105,55 @@ pub fn sheet_svg(layout: &SheetLayout, answers: Option<&[String]>) -> String {
 }
 
 /// 紙面（親の枠いっぱいに広がる。親は relative にする）
-#[component]
-pub fn SheetPaper(
-    layout: SheetLayout,
-    #[prop(into, optional)] answers: Signal<Option<Vec<String>>>,
-) -> impl IntoView {
-    let html = memo(move || answers.with(|a| sheet_svg(&layout, a.as_deref())));
-    view! { <div class="contents" inner_html=move || html.get()></div> }
+pub fn sheet_paper(layout: SheetLayout, answers: Option<Signal<Option<Vec<String>>>>) -> View {
+    let html = memo(move || match &answers {
+        Some(a) => a.with(|a| sheet_svg(&layout, a.as_deref())),
+        None => sheet_svg(&layout, None),
+    });
+    el("div")
+        .class("contents")
+        .dyn_inner_html(move || html.get())
+        .into()
 }
 
 /// 紙面の一部（ある問題の答えの場所）を、紙面と手書きを重ねて出す（採点画面）。
-/// 紙面は SVG を大きくして位置をずらし、手書きはその場所だけを切り出して描く
-#[component]
-pub fn SheetCrop(
+/// 紙面は SVG を大きくして位置をずらし、手書きはその場所だけを切り出して描く。width は表示の幅（CSS px）
+pub fn sheet_crop(
     layout: SheetLayout,
     rect: Rect,
-    #[prop(into)] ops: Signal<Vec<Op>>,
-    /// 表示の幅（CSS px）
-    #[prop(into)]
+    ops: Signal<Vec<Op>>,
     width: Signal<f64>,
-) -> impl IntoView {
+) -> View {
     let aspect = rect.h / rect.w;
     let height = layout.height;
-    let scale = move || width.get() / rect.w;
+    let w = width.clone();
+    let scale = move || w.get() / rect.w;
     let cropped = Signal::derive(move || ops.with(|o| crop_ops(o, &rect, 0.0)));
-    view! {
-        <div
-            class="relative overflow-hidden rounded-xl border-2 border-stone-300 bg-white"
-            style:width=move || format!("{}px", width.get())
-            style:height=move || format!("{}px", width.get() * aspect)
-            role="img"
-            aria-label="自分の手書き（紙面）"
-            data-testid="sheet-crop"
-        >
-            <div
-                class="absolute"
-                style:left=move || format!("{}px", -rect.x * scale())
-                style:top=move || format!("{}px", -rect.y * scale())
-                style:width=move || format!("{}px", scale())
-                style:height=move || format!("{}px", scale() * height)
-            >
-                <SheetPaper layout=layout />
-            </div>
-            <div class="absolute inset-0">
-                <InkView ops=cropped size=width aspect=aspect plain=true />
-            </div>
-        </div>
-    }
+    let (w1, w2) = (width.clone(), width.clone());
+    let (s1, s2, s3, s4) = (scale.clone(), scale.clone(), scale.clone(), scale);
+    el("div")
+        .class("relative overflow-hidden rounded-xl border-2 border-stone-300 bg-white")
+        .dyn_style("width", move || Some(format!("{}px", w1.get())))
+        .dyn_style("height", move || Some(format!("{}px", w2.get() * aspect)))
+        .attr("role", "img")
+        .attr("aria-label", "自分の手書き（紙面）")
+        .attr("data-testid", "sheet-crop")
+        .child(
+            el("div")
+                .class("absolute")
+                .dyn_style("left", move || Some(format!("{}px", -rect.x * s1())))
+                .dyn_style("top", move || Some(format!("{}px", -rect.y * s2())))
+                .dyn_style("width", move || Some(format!("{}px", s3())))
+                .dyn_style("height", move || Some(format!("{}px", s4() * height)))
+                .child(sheet_paper(layout, None)),
+        )
+        .child(el("div").class("absolute inset-0").child(ink_view(Ink {
+            ops: cropped,
+            size: width,
+            label: None,
+            aspect,
+            guide: false,
+            plain: true,
+        })))
+        .into()
 }

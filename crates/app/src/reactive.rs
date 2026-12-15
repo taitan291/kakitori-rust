@@ -147,11 +147,12 @@ fn clean_children(id: Id) {
         )
     })
     .unwrap_or_default();
-    for c in children.into_iter().rev() {
-        dispose(c);
-    }
+    // 後片付けの処理を先に動かす（処理の中で、持ち主の下の値を読めるように。Leptos と同じ順）
     for f in cleanups.into_iter().rev() {
         f();
+    }
+    for c in children.into_iter().rev() {
+        dispose(c);
     }
 }
 
@@ -289,11 +290,6 @@ impl Owner {
     /// この持ち主の下で f を動かす（値は追跡しない）
     pub fn with<R>(&self, f: impl FnOnce() -> R) -> R {
         with_context(None, Some(self.0), f)
-    }
-
-    /// この持ち主と、その下で作ったものを片付ける
-    pub fn dispose(self) {
-        dispose(self.0)
     }
 }
 

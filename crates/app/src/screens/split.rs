@@ -5,16 +5,15 @@
 //! まだ読み込めていない画面を開いたときは、データの読み込みと同じ「読み込み中…」を出して待つ。
 //! 分けないビルド（trunk serve・trunk build）では、すべての画面をその場で作る。
 
-use leptos::prelude::*;
-
 use super::{kanji, vocab};
-use crate::components::LoadGate;
+use crate::components::load_gate;
 use crate::global;
 use crate::reactive::{Rw, memo};
 use crate::state::router::Route;
+use crate::view::View;
 
 /// 分けたほうの画面を作る（英単語のホームとトップ・漢字のホームのほか）
-fn build(r: Route) -> AnyView {
+fn build(r: Route) -> View {
     if r.is_vocab() {
         vocab::screen(r)
     } else {
@@ -78,34 +77,34 @@ fn kind_of(r: Route) -> Option<Kind> {
 #[cfg(kakitori_split)]
 mod imp {
     use futures::FutureExt;
-    use leptos::prelude::AnyView;
-    use leptos::wasm_split::SplitLoaderError;
+    use wasm_split_helpers::SplitLoaderError;
 
     use super::Kind;
     use crate::state::router::Route;
+    use crate::view::View;
 
-    #[leptos::wasm_split::wasm_split(
+    #[wasm_split_helpers::wasm_split(
         vhome,
-        wasm_split_path = ::leptos::wasm_split,
+        wasm_split_path = ::wasm_split_helpers,
         preload(preload_vhome),
         fallible
     )]
-    fn vocab_home() -> Result<AnyView, SplitLoaderError> {
+    fn vocab_home() -> Result<View, SplitLoaderError> {
         Ok(super::vocab::home())
     }
 
-    #[leptos::wasm_split::wasm_split(
+    #[wasm_split_helpers::wasm_split(
         rest,
-        wasm_split_path = ::leptos::wasm_split,
+        wasm_split_path = ::wasm_split_helpers,
         preload(preload_rest),
         fallible
     )]
-    fn rest(r: Route) -> Result<AnyView, SplitLoaderError> {
+    fn rest(r: Route) -> Result<View, SplitLoaderError> {
         Ok(super::build(r))
     }
 
     /// 読み込み済みなら、その場で作る（読み込み済みのときは待たずに終わる）
-    pub fn now(r: Route) -> Option<AnyView> {
+    pub fn now(r: Route) -> Option<View> {
         let v = if r == Route::En {
             vocab_home().now_or_never()
         } else {
@@ -123,13 +122,15 @@ mod imp {
 }
 
 #[cfg(not(kakitori_split))]
-mod imp {
-    use leptos::prelude::AnyView;
+use wasm_split_helpers as _;
 
+#[cfg(not(kakitori_split))]
+mod imp {
     use super::Kind;
     use crate::state::router::Route;
+    use crate::view::View;
 
-    pub fn now(r: Route) -> Option<AnyView> {
+    pub fn now(r: Route) -> Option<View> {
         Some(if r == Route::En {
             super::vocab::home()
         } else {
@@ -174,7 +175,7 @@ pub fn prefetch() {
 }
 
 /// 画面を作る（トップ以外）
-pub fn screen(r: Route) -> AnyView {
+pub fn screen(r: Route) -> View {
     let Some(k) = kind_of(r) else {
         return kanji::home();
     };
@@ -188,10 +189,10 @@ pub fn screen(r: Route) -> AnyView {
     p.error.set(String::new());
     load(k);
     let ready = memo(move || p.loaded.get());
-    view! {
-        <LoadGate error=move || p.error.get() error_title="画面を開けませんでした" ready=ready>
-            {move || imp::now(r).unwrap_or_else(|| ().into_any())}
-        </LoadGate>
-    }
-    .into_any()
+    load_gate(
+        move || p.error.get(),
+        "画面を開けませんでした",
+        move || ready.get(),
+        move || imp::now(r).unwrap_or(View::None),
+    )
 }

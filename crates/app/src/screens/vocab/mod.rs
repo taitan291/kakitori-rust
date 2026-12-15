@@ -13,26 +13,25 @@ mod start;
 mod stats;
 mod study;
 
-use leptos::prelude::*;
-
 use crate::state::router::Route;
+use crate::view::View;
 
 /// 英単語の画面を選ぶ
-pub fn screen(r: Route) -> AnyView {
+pub fn screen(r: Route) -> View {
     match r {
-        Route::EnStudy => view! { <study::StudyScreen /> }.into_any(),
-        Route::EnWrite => view! { <answer::AnswerScreen /> }.into_any(),
-        Route::EnSheet => view! { <sheet_screen::SheetScreen /> }.into_any(),
-        Route::EnGrade => view! { <grading::GradingScreen /> }.into_any(),
-        Route::EnResult => view! { <result::ResultScreen /> }.into_any(),
-        Route::EnList => view! { <list::ListScreen /> }.into_any(),
-        Route::EnStats => view! { <stats::StatsScreen /> }.into_any(),
+        Route::EnStudy => study::study_screen(),
+        Route::EnWrite => answer::answer_screen(),
+        Route::EnSheet => sheet_screen::sheet_screen(),
+        Route::EnGrade => grading::grading_screen(),
+        Route::EnResult => result::result_screen(),
+        Route::EnList => list::list_screen(),
+        Route::EnStats => stats::stats_screen(),
         // 英単語のホーム（Route::En）は screens/split.rs が home() で出す（ここから呼ぶと、分けた wasm の両方に入ってしまう）
-        _ => ().into_any(),
+        _ => View::None,
     }
 }
 
 /// 英単語のホーム（ほかの画面とは別の wasm に入れる。screens/split.rs）
-pub fn home() -> AnyView {
-    view! { <home::HomeScreen /> }.into_any()
+pub fn home() -> View {
+    home::home_screen()
 }

@@ -1,7 +1,8 @@
 //! 英単語の統計（仕様書 13.6）。漢字の統計と同じ形で、範囲はホームで選んだもの
 
-use crate::reactive::memo;
+use crate::reactive::{Callback, memo};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use kakitori_core::config::{GRADUATE_STREAK, WEAK_MIN_ATTEMPTS};
 use kakitori_core::format::format_rate;
@@ -14,29 +15,37 @@ use kakitori_core::vocab::stats::{
     vocab_items, vocab_sections, weak_vocab,
 };
 use kakitori_core::vocab::words::{Word, blank_info};
-use leptos::prelude::*;
 
-use super::parts::Meaning;
+use super::parts::meaning;
 use super::start::{range_of, start_exam};
 use crate::components::CARD;
-use crate::components::stats::StatsView;
+use crate::components::stats::{StatsView, stats_view};
 use crate::state::router::{Route, go};
 use crate::state::settings::vocab_settings;
 use crate::state::vocab::{study, vocab_history, words};
+use crate::view::{View, dyn_view, el, many};
 
-fn label(item: &VocabItem) -> AnyView {
-    view! {
-        <span class="flex items-baseline gap-2">
-            <span class="text-lg font-bold" lang="en">
-                {item.word.en.clone()}
-            </span>
-            <span class="text-xs text-stone-500">{item.n}</span>
-        </span>
-        <span class="line-clamp-1 text-sm text-stone-600">
-            <Meaning ja=item.word.ja.clone() />
-        </span>
-    }
-    .into_any()
+fn label(item: &VocabItem) -> View {
+    many([
+        el("span")
+            .class("flex items-baseline gap-2")
+            .child(
+                el("span")
+                    .class("text-lg font-bold")
+                    .attr("lang", "en")
+                    .text(&item.word.en),
+            )
+            .child(
+                el("span")
+                    .class("text-xs text-stone-500")
+                    .text(&item.n.to_string()),
+            )
+            .into(),
+        el("span")
+            .class("line-clamp-1 text-sm text-stone-600")
+            .child(meaning(&item.word.ja, ""))
+            .into(),
+    ])
 }
 
 fn matches(item: &VocabItem, q: &str) -> bool {
@@ -51,8 +60,7 @@ fn rate_or_dash(total: usize, rate: f64) -> String {
     }
 }
 
-#[component]
-pub fn StatsScreen() -> impl IntoView {
+pub fn stats_screen() -> View {
     let w = words();
     let h = vocab_history();
     let selection = memo(move || w.selected());
@@ -134,146 +142,169 @@ pub fn StatsScreen() -> impl IntoView {
         go(Route::EnStudy, false);
     };
 
-    let th = |s: &'static str| view! { <th class="p-2">{s}</th> };
-    let empty_row = || view! { <tr><td class="p-2 text-stone-500" colspan="4">"まだ記録がありません"</td></tr> };
-
-    let extra = move || {
-        view! {
-            <details class=format!("{CARD} space-y-3") data-testid="stats-more">
-                <summary class="cursor-pointer font-bold">"くわしく（テストごと・100語ごと・モードごと）"</summary>
-                {move || {
-                    let bt = by_test.get();
-                    (!bt.is_empty())
-                        .then(|| {
-                            view! {
-                                <h3 class="pt-3 font-bold">"テストごと"</h3>
-                                {bt
-                                    .into_iter()
-                                    .map(|t| {
-                                        view! {
-                                            <table class="w-full text-left" data-testid="vocab-test-stats">
-                                                <caption class="p-2 text-left text-sm font-bold text-stone-600">{test_label(&t.test.info)}</caption>
-                                                <thead class="text-sm text-stone-500">
-                                                    <tr>{th("範囲")}{th("挑戦")}{th("解答")}{th("正答率")}</tr>
-                                                </thead>
-                                                <tbody>
-                                                    {t
-                                                        .quizzes
-                                                        .iter()
-                                                        .map(|(q, s)| {
-                                                            view! {
-                                                                <tr class="border-t border-stone-100">
-                                                                    <td class="p-2">
-                                                                        {quiz_label(&q.name, q.date.as_deref())}
-                                                                        <span class="block text-xs text-stone-500">{format_word_list(&q.words)}</span>
-                                                                    </td>
-                                                                    <td class="p-2">{format!("{} / {}", s.tried, s.size)}</td>
-                                                                    <td class="p-2">{s.tally.total}</td>
-                                                                    <td class="p-2">{rate_or_dash(s.tally.total, s.tally.rate)}</td>
-                                                                </tr>
-                                                            }
-                                                        })
-                                                        .collect_view()}
-                                                    <tr class="border-t-2 border-stone-300 font-bold">
-                                                        <td class="p-2">"合計"</td>
-                                                        <td class="p-2">{format!("{} / {}", t.stats.tried, t.stats.size)}</td>
-                                                        <td class="p-2">{t.stats.tally.total}</td>
-                                                        <td class="p-2">{rate_or_dash(t.stats.tally.total, t.stats.tally.rate)}</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        }
-                                    })
-                                    .collect_view()}
-                            }
-                        })
-                }}
-                <h3 class="pt-3 font-bold">"100語ごと"</h3>
-                <table class="w-full text-left">
-                    <thead class="text-sm text-stone-500">
-                        <tr>{th("番号")}{th("挑戦")}{th("解答")}{th("正答率")}</tr>
-                    </thead>
-                    <tbody>
-                        {move || {
-                            let bs = blocks.get();
-                            if bs.is_empty() {
-                                return empty_row().into_any();
-                            }
-                            bs.into_iter()
-                                .map(|b| {
-                                    view! {
-                                        <tr class="border-t border-stone-100">
-                                            <td class="p-2">{format!("{}〜{}", b.from, b.to)}</td>
-                                            <td class="p-2">{format!("{} / {}", b.tried, b.size)}</td>
-                                            <td class="p-2">{b.tally.total}</td>
-                                            <td class="p-2">{format_rate(b.tally.rate)}</td>
-                                        </tr>
-                                    }
-                                })
-                                .collect_view()
-                                .into_any()
-                        }}
-                    </tbody>
-                </table>
-                <h3 class="pt-3 font-bold">"モードごと"</h3>
-                <table class="w-full text-left">
-                    <thead class="text-sm text-stone-500">
-                        <tr>{th("モード")}{th("解答")}{th("正答")}{th("正答率")}</tr>
-                    </thead>
-                    <tbody>
-                        {move || {
-                            let ms = modes.get();
-                            if ms.is_empty() {
-                                return empty_row().into_any();
-                            }
-                            ms.into_iter()
-                                .map(|m| {
-                                    view! {
-                                        <tr class="border-t border-stone-100">
-                                            <td class="p-2">{mode_info(m.mode).title}</td>
-                                            <td class="p-2">{m.tally.total}</td>
-                                            <td class="p-2">{m.tally.correct}</td>
-                                            <td class="p-2">{format_rate(m.tally.rate)}</td>
-                                        </tr>
-                                    }
-                                })
-                                .collect_view()
-                                .into_any()
-                        }}
-                    </tbody>
-                </table>
-            </details>
-        }
+    let th = |s: &'static str| -> View { el("th").class("p-2").text(s).into() };
+    let td = |s: &str| -> View { el("td").class("p-2").text(s).into() };
+    let empty_row = || -> View {
+        el("tr")
+            .child(
+                el("td")
+                    .class("p-2 text-stone-500")
+                    .attr("colspan", "4")
+                    .text("まだ記録がありません"),
+            )
+            .into()
+    };
+    let head_row = move |cols: [&'static str; 4]| {
+        el("thead")
+            .class("text-sm text-stone-500")
+            .child(el("tr").children(cols.into_iter().map(th).collect()))
     };
 
-    view! {
-        <StatsView
-            title="英単語の統計"
-            back="#/en"
-            badge=ViewFn::from(move || {
-                view! {
-                    <span class="rounded-full bg-stone-200 px-3 py-1 text-sm text-stone-700" data-testid="test-badge">
-                        {move || selection.with(|s| s.label.clone())}
-                    </span>
+    let extra = move || -> View {
+        el("details")
+            .class(&format!("{CARD} space-y-3"))
+            .attr("data-testid", "stats-more")
+            .child(
+                el("summary")
+                    .class("cursor-pointer font-bold")
+                    .text("くわしく（テストごと・100語ごと・モードごと）"),
+            )
+            .child(dyn_view(move || {
+                let bt = by_test.get();
+                if bt.is_empty() {
+                    return View::None;
                 }
-            })
-            unit="語"
-            noun="単語"
-            group_noun=if selection.with_untracked(|s| s.tests.is_empty()) { "区切り" } else { "小テスト" }
-            start_verb="小テスト"
-            progress=progress
-            answered=answered
-            nights=nights
-            sections=sections
-            items=items
-            weak=weak
-            label=label
-            matches=matches
-            placeholder="英単語・意味・番号で探す"
-            on_start=move |list| start(list, false)
-            on_review=move |_| start(progress.with_untracked(|p| p.review.clone()), true)
-            on_practice=practice
-            extra=ViewFn::from(extra)
-        />
-    }
+                many(
+                    std::iter::once(el("h3").class("pt-3 font-bold").text("テストごと").into()).chain(
+                        bt.into_iter().map(|t| {
+                            el("table")
+                                .class("w-full text-left")
+                                .attr("data-testid", "vocab-test-stats")
+                                .child(
+                                    el("caption")
+                                        .class("p-2 text-left text-sm font-bold text-stone-600")
+                                        .text(&test_label(&t.test.info)),
+                                )
+                                .child(head_row(["範囲", "挑戦", "解答", "正答率"]))
+                                .child(
+                                    el("tbody")
+                                        .children(
+                                            t.quizzes
+                                                .iter()
+                                                .map(|(q, s)| {
+                                                    el("tr")
+                                                        .class("border-t border-stone-100")
+                                                        .child(
+                                                            el("td")
+                                                                .class("p-2")
+                                                                .text(&quiz_label(&q.name, q.date.as_deref()))
+                                                                .child(
+                                                                    el("span")
+                                                                        .class("block text-xs text-stone-500")
+                                                                        .text(&format_word_list(&q.words)),
+                                                                ),
+                                                        )
+                                                        .child(td(&format!("{} / {}", s.tried, s.size)))
+                                                        .child(td(&s.tally.total.to_string()))
+                                                        .child(td(&rate_or_dash(s.tally.total, s.tally.rate)))
+                                                        .into()
+                                                })
+                                                .collect(),
+                                        )
+                                        .child(
+                                            el("tr")
+                                                .class("border-t-2 border-stone-300 font-bold")
+                                                .child(td("合計"))
+                                                .child(td(&format!("{} / {}", t.stats.tried, t.stats.size)))
+                                                .child(td(&t.stats.tally.total.to_string()))
+                                                .child(td(&rate_or_dash(
+                                                    t.stats.tally.total,
+                                                    t.stats.tally.rate,
+                                                ))),
+                                        ),
+                                )
+                                .into()
+                        }),
+                    ),
+                )
+            }))
+            .child(el("h3").class("pt-3 font-bold").text("100語ごと"))
+            .child(
+                el("table")
+                    .class("w-full text-left")
+                    .child(head_row(["番号", "挑戦", "解答", "正答率"]))
+                    .child(el("tbody").dyn_view(move || {
+                        let bs = blocks.get();
+                        if bs.is_empty() {
+                            return empty_row();
+                        }
+                        many(bs.into_iter().map(|b| {
+                            el("tr")
+                                .class("border-t border-stone-100")
+                                .child(td(&format!("{}〜{}", b.from, b.to)))
+                                .child(td(&format!("{} / {}", b.tried, b.size)))
+                                .child(td(&b.tally.total.to_string()))
+                                .child(td(&format_rate(b.tally.rate)))
+                                .into()
+                        }))
+                    })),
+            )
+            .child(el("h3").class("pt-3 font-bold").text("モードごと"))
+            .child(
+                el("table")
+                    .class("w-full text-left")
+                    .child(head_row(["モード", "解答", "正答", "正答率"]))
+                    .child(el("tbody").dyn_view(move || {
+                        let ms = modes.get();
+                        if ms.is_empty() {
+                            return empty_row();
+                        }
+                        many(ms.into_iter().map(|m| {
+                            el("tr")
+                                .class("border-t border-stone-100")
+                                .child(td(&mode_info(m.mode).title))
+                                .child(td(&m.tally.total.to_string()))
+                                .child(td(&m.tally.correct.to_string()))
+                                .child(td(&format_rate(m.tally.rate)))
+                                .into()
+                        }))
+                    })),
+            )
+            .into()
+    };
+
+    stats_view(StatsView {
+        title: "英単語の統計",
+        back: "#/en",
+        badge: Some(
+            el("span")
+                .class("rounded-full bg-stone-200 px-3 py-1 text-sm text-stone-700")
+                .attr("data-testid", "test-badge")
+                .dyn_text(move || selection.with(|s| s.label.clone()))
+                .into(),
+        ),
+        unit: "語",
+        noun: "単語",
+        group_noun: if selection.with_untracked(|s| s.tests.is_empty()) {
+            "区切り"
+        } else {
+            "小テスト"
+        },
+        start_verb: "小テスト",
+        progress: progress.into(),
+        answered: answered.into(),
+        nights: nights.into(),
+        sections: sections.into(),
+        items: items.into(),
+        weak: weak.into(),
+        label,
+        matches,
+        placeholder: "英単語・意味・番号で探す",
+        on_start: Callback::new(move |list| start(list, false)),
+        on_review: Callback::new(move |_| {
+            start(progress.with_untracked(|p| p.review.clone()), true)
+        }),
+        on_practice: Callback::new(practice),
+        extra: Some(Rc::new(extra)),
+    })
 }

@@ -5,19 +5,19 @@
 //! 英単語の横に発音記号（アメリカ英語）と読み上げのボタン、開いた例文にも読み上げのボタンを出す。
 //! 英単語を隠しているときは発音記号も隠すが、読み上げのボタンは残す（聞いて思い出す練習）。
 
-use crate::reactive::{Rw, effect, memo};
+use crate::reactive::{Rw, StoredValue, effect, memo, untrack};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kakitori_core::test_index::{format_word_list, quiz_label, test_label};
 use kakitori_core::vocab::stats::{WordStats, matches_word, stats_by_word};
 use kakitori_core::vocab::words::{Word, blank_info};
-use leptos::prelude::*;
 
-use super::parts::{Meaning, Sentence, Show};
+use super::parts::{Sentence, Show, meaning, sentence};
 use super::start::start_exam;
-use crate::components::{PRESSED, ScreenHeader, SpeakButton, btn};
+use crate::components::{Header, PRESSED, btn, screen_header, speak_button};
 use crate::state::settings::vocab_settings;
 use crate::state::vocab::{vocab_history, words};
+use crate::view::{View, el, event_target_value, many};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hide {
@@ -34,8 +34,7 @@ struct Group {
     words: Vec<Word>,
 }
 
-#[component]
-pub fn ListScreen() -> impl IntoView {
+pub fn list_screen() -> View {
     let w = words();
     let h = vocab_history();
     let selection = untrack(move || w.selected());
@@ -164,7 +163,7 @@ pub fn ListScreen() -> impl IntoView {
         revealed.set(HashSet::new());
     });
 
-    let row = move |x: Word| {
+    let row = move |x: Word| -> View {
         let n = x.n;
         let hidden = move || hide.get() != Hide::None && !revealed.with(|r| r.contains(&n));
         let reveal = move || {
@@ -175,93 +174,128 @@ pub fn ListScreen() -> impl IntoView {
         let id = x.id();
         let (en, ipa, ja, ex) = (x.en.clone(), x.ipa.clone(), x.ja.clone(), x.ex.clone());
         let x2 = x.clone();
-        view! {
-            <li class="p-3">
-                <div class="flex items-baseline gap-3">
-                    <span class="w-12 shrink-0 text-right text-sm text-stone-500">{n}</span>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-baseline gap-x-3">
-                            {move || {
-                                if hidden() && hide.get() == Hide::En {
-                                    view! {
-                                        <button class=btn::SMALL on:click=move |_| reveal()>
-                                            "英単語を見る"
-                                        </button>
-                                    }
-                                        .into_any()
+        el("li")
+            .class("p-3")
+            .child(
+                el("div")
+                    .class("flex items-baseline gap-3")
+                    .child(
+                        el("span")
+                            .class("w-12 shrink-0 text-right text-sm text-stone-500")
+                            .text(&n.to_string()),
+                    )
+                    .child(
+                        el("div")
+                            .class("min-w-0 flex-1")
+                            .child(
+                                el("div")
+                                    .class("flex flex-wrap items-baseline gap-x-3")
+                                    .dyn_view(move || {
+                                        if hidden() && hide.get() == Hide::En {
+                                            el("button")
+                                                .class(btn::SMALL)
+                                                .on("click", move |_| reveal())
+                                                .text("英単語を見る")
+                                                .into()
+                                        } else {
+                                            many([
+                                                el("span")
+                                                    .class("text-xl font-bold")
+                                                    .attr("lang", "en")
+                                                    .text(&en)
+                                                    .into(),
+                                                ipa.clone()
+                                                    .filter(|i| !i.is_empty())
+                                                    .map(|ipa| {
+                                                        el("span")
+                                                            .class("ipa text-stone-500")
+                                                            .attr("data-testid", "ipa")
+                                                            .text(&format!("/{ipa}/"))
+                                                    })
+                                                    .into(),
+                                            ])
+                                        }
+                                    })
+                                    .child(speak_button(
+                                        x.en.clone().into(),
+                                        "英単語を読み上げる".into(),
+                                        "-my-2 self-center",
+                                    ))
+                                    .dyn_view(move || {
+                                        records
+                                            .with(|r| r.get(&n).map(|s| (s.tally.correct, s.tally.wrong)))
+                                            .map(|(c, wr)| {
+                                                el("span")
+                                                    .class("text-xs text-stone-500")
+                                                    .text(&format!("○{c} ×{wr}"))
+                                            })
+                                            .into()
+                                    })
+                                    .dyn_view(move || {
+                                        h.review
+                                            .with(|r| r.contains(&id))
+                                            .then(|| {
+                                                el("span")
+                                                    .class("rounded bg-amber-100 px-1.5 text-xs font-bold text-amber-800")
+                                                    .text("復習")
+                                            })
+                                            .into()
+                                    }),
+                            )
+                            .dyn_view(move || {
+                                if hidden() && hide.get() == Hide::Ja {
+                                    el("button")
+                                        .class(&format!("{} mt-1", btn::SMALL))
+                                        .on("click", move |_| reveal())
+                                        .text("意味を見る")
+                                        .into()
                                 } else {
-                                    view! {
-                                        <span class="text-xl font-bold" lang="en">
-                                            {en.clone()}
-                                        </span>
-                                        {ipa
-                                            .clone()
-                                            .filter(|i| !i.is_empty())
-                                            .map(|ipa| {
-                                                view! {
-                                                    <span class="ipa text-stone-500" data-testid="ipa">
-                                                        {format!("/{ipa}/")}
-                                                    </span>
-                                                }
-                                            })}
-                                    }
-                                        .into_any()
+                                    meaning(&ja, "text-stone-700")
                                 }
-                            }}
-                            <SpeakButton text=x.en.clone() label="英単語を読み上げる".to_string() class="-my-2 self-center" />
-                            {move || {
-                                records
-                                    .with(|r| r.get(&n).map(|s| (s.tally.correct, s.tally.wrong)))
-                                    .map(|(c, wr)| view! { <span class="text-xs text-stone-500">{format!("○{c} ×{wr}")}</span> })
-                            }}
-                            {
-                                let id = id.clone();
-                                move || {
-                                    h.review
-                                        .with(|r| r.contains(&id))
-                                        .then(|| {
-                                            view! {
-                                                <span class="rounded bg-amber-100 px-1.5 text-xs font-bold text-amber-800">"復習"</span>
-                                            }
-                                        })
+                            })
+                            .child(
+                                el("button")
+                                    .class("mt-1 block text-sm text-stone-500 underline")
+                                    .dyn_attr("aria-expanded", move || {
+                                        Some((opened.get() == Some(n)).to_string())
+                                    })
+                                    .on("click", move |_| {
+                                        opened.update(|o| *o = if *o == Some(n) { None } else { Some(n) })
+                                    })
+                                    .text("例文"),
+                            )
+                            .dyn_view(move || {
+                                if opened.get() != Some(n) {
+                                    return View::None;
                                 }
-                            }
-                        </div>
-                        {move || {
-                            if hidden() && hide.get() == Hide::Ja {
-                                view! {
-                                    <button class=format!("{} mt-1", btn::SMALL) on:click=move |_| reveal()>
-                                        "意味を見る"
-                                    </button>
-                                }
-                                    .into_any()
-                            } else {
-                                view! { <Meaning ja=ja.clone() class="text-stone-700" /> }.into_any()
-                            }
-                        }}
-                        <button
-                            class="mt-1 block text-sm text-stone-500 underline"
-                            aria-expanded=move || (opened.get() == Some(n)).to_string()
-                            on:click=move |_| opened.update(|o| *o = if *o == Some(n) { None } else { Some(n) })
-                        >
-                            "例文"
-                        </button>
-                        {move || {
-                            (opened.get() == Some(n))
-                                .then(|| {
-                                    let show = if hidden() && hide.get() == Hide::En { Show::Blank } else { Show::Mark };
-                                    view! {
-                                        <div class="mt-1 flex items-start gap-1 rounded-xl bg-stone-50 p-3">
-                                            <Sentence word=x2.clone() show=show class="min-w-0 flex-1" />
-                                            <SpeakButton text=ex.clone() label="例文を読み上げる".to_string() class="-mt-1 -mr-1" />
-                                        </div>
-                                    }
+                                let show = if hidden() && hide.get() == Hide::En {
+                                    Show::Blank
+                                } else {
+                                    Show::Mark
+                                };
+                                let (x2, ex) = (x2.clone(), ex.clone());
+                                untrack(move || {
+                                    el("div")
+                                        .class("mt-1 flex items-start gap-1 rounded-xl bg-stone-50 p-3")
+                                        .child(sentence(
+                                            &x2,
+                                            Sentence {
+                                                show,
+                                                class: "min-w-0 flex-1",
+                                                ..Default::default()
+                                            },
+                                        ))
+                                        .child(speak_button(
+                                            ex.into(),
+                                            "例文を読み上げる".into(),
+                                            "-mt-1 -mr-1",
+                                        ))
+                                        .into()
                                 })
-                        }}
-                    </div>
-                </div>
-            </li>
-        }
+                            }),
+                    ),
+            )
+            .into()
     };
 
     let count_label = move || {
@@ -275,114 +309,135 @@ pub fn ListScreen() -> impl IntoView {
         }
     };
 
-    view! {
-        <div class="mx-auto max-w-3xl pb-16">
-            <div class="top-0 z-10 space-y-3 border-b border-stone-200 bg-stone-50/95 p-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur [@media(min-height:600px)]:sticky">
-                <ScreenHeader
-                    title="単語一覧"
-                    back="#/en"
-                    actions=Box::new(move || {
-                        view! {
-                            <button
-                                class=format!("{} ml-auto", btn::SMALL)
-                                disabled=move || exam_words.with(Vec::is_empty)
-                                title="例文に語がある単語から10問"
-                                on:click=move |_| start_shown()
-                            >
-                                {move || format!("{} 語で小テスト", count.get())}
-                            </button>
-                        }
-                            .into_any()
-                    })
-                >
-                    <span class="text-sm text-stone-500" data-testid="list-count">
-                        {count_label}
-                    </span>
-                </ScreenHeader>
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                    {move || {
-                        let tests = w.tests.get();
-                        (!tests.is_empty())
-                            .then(|| {
-                                view! {
-                                    <select
-                                        class="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2"
-                                        aria-label="表示する範囲"
-                                        data-testid="list-view"
-                                        on:change=move |e| view_id.set(event_target_value(&e))
-                                    >
-                                        <option value="" prop:selected=move || view_id.with(String::is_empty)>
-                                            "ホームで選んだ範囲"
-                                        </option>
-                                        {tests
+    el("div")
+        .class("mx-auto max-w-3xl pb-16")
+        .child(
+            el("div")
+                .class("top-0 z-10 space-y-3 border-b border-stone-200 bg-stone-50/95 p-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur [@media(min-height:600px)]:sticky")
+                .child(screen_header(Header {
+                    title: "単語一覧".into(),
+                    back: Some("#/en"),
+                    children: Some(
+                        el("span")
+                            .class("text-sm text-stone-500")
+                            .attr("data-testid", "list-count")
+                            .dyn_text(count_label)
+                            .into(),
+                    ),
+                    actions: Some(
+                        el("button")
+                            .class(&format!("{} ml-auto", btn::SMALL))
+                            .dyn_bool_attr("disabled", move || exam_words.with(Vec::is_empty))
+                            .attr("title", "例文に語がある単語から10問")
+                            .on("click", move |_| start_shown())
+                            .dyn_text(move || format!("{} 語で小テスト", count.get()))
+                            .into(),
+                    ),
+                    ..Default::default()
+                }))
+                .child(
+                    el("div")
+                        .class("flex flex-wrap items-center gap-2 text-sm")
+                        .dyn_view(move || {
+                            let tests = w.tests.get();
+                            if tests.is_empty() {
+                                return View::None;
+                            }
+                            untrack(|| {
+                                el("select")
+                                    .class("min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2")
+                                    .attr("aria-label", "表示する範囲")
+                                    .attr("data-testid", "list-view")
+                                    .on("change", move |e| view_id.set(event_target_value(&e)))
+                                    .child(
+                                        el("option")
+                                            .attr("value", "")
+                                            .dyn_prop_bool("selected", move || view_id.with(String::is_empty))
+                                            .text("ホームで選んだ範囲"),
+                                    )
+                                    .children(
+                                        tests
                                             .into_iter()
                                             .map(|t| {
                                                 let id = t.info.id.clone();
                                                 let id2 = id.clone();
-                                                view! {
-                                                    <option value=id prop:selected=move || view_id.with(|v| *v == id2)>
-                                                        {format!("{}（小テストの回ごと）", test_label(&t.info))}
-                                                    </option>
-                                                }
+                                                el("option")
+                                                    .attr("value", &id)
+                                                    .dyn_prop_bool("selected", move || view_id.with(|v| *v == id2))
+                                                    .text(&format!("{}（小テストの回ごと）", test_label(&t.info)))
+                                                    .into()
                                             })
-                                            .collect_view()}
-                                    </select>
-                                }
+                                            .collect(),
+                                    )
+                                    .into()
                             })
-                    }}
-                    <input
-                        type="search"
-                        prop:value=move || query.get()
-                        on:input=move |e| query.set(event_target_value(&e))
-                        placeholder="英単語・意味・番号で探す"
-                        aria-label="文字で探す"
-                        class="min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 text-base"
-                    />
-                    // 隠すのは漢字の一覧と同じ切り替えのボタン（2026-12-08 ユーザー要望「統一感」）
-                    {[(Hide::En, "英単語"), (Hide::Ja, "意味")]
-                        .into_iter()
-                        .map(|(hd, name)| {
-                            let on = move || hide.get() == hd;
-                            view! {
-                                <button
-                                    class=move || format!("{} {}", btn::SMALL, if on() { PRESSED } else { "" })
-                                    aria-pressed=move || on().to_string()
-                                    on:click=move |_| hide.update(|x| *x = if *x == hd { Hide::None } else { hd })
-                                >
-                                    {move || format!("{name}を{}", if on() { "見る" } else { "隠す" })}
-                                </button>
-                            }
                         })
-                        .collect_view()}
-                </div>
-            </div>
-            {move || {
-                groups
-                    .get()
-                    .into_iter()
-                    .map(|g| {
-                        let empty = g.words.is_empty();
-                        let len = g.words.len();
-                        view! {
-                            {g
-                                .title
-                                .clone()
-                                .map(|t| {
-                                    view! {
-                                        <h2 class="flex flex-wrap items-baseline gap-x-2 bg-stone-100 px-4 py-2 font-bold" data-testid="list-group">
-                                            {t}
-                                            <span class="text-sm font-normal text-stone-500">{format!("{}（{len} 語）", g.sub)}</span>
-                                        </h2>
-                                    }
-                                })}
-                            <ul class="divide-y divide-stone-200 bg-white" data-testid="word-list">
-                                {g.words.into_iter().map(row).collect_view()}
-                                {empty.then(|| view! { <li class="p-6 text-center text-stone-500">"見つかりません"</li> })}
-                            </ul>
-                        }
-                    })
-                    .collect_view()
-            }}
-        </div>
-    }
+                        .child(
+                            el("input")
+                                .attr("type", "search")
+                                .dyn_prop_str("value", move || query.get())
+                                .on("input", move |e| query.set(event_target_value(&e)))
+                                .attr("placeholder", "英単語・意味・番号で探す")
+                                .attr("aria-label", "文字で探す")
+                                .class("min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 text-base"),
+                        )
+                        // 隠すのは漢字の一覧と同じ切り替えのボタン（2026-12-08 ユーザー要望「統一感」）
+                        .children(
+                            [(Hide::En, "英単語"), (Hide::Ja, "意味")]
+                                .into_iter()
+                                .map(|(hd, name)| {
+                                    let on = move || hide.get() == hd;
+                                    el("button")
+                                        .dyn_class(move || {
+                                            format!("{} {}", btn::SMALL, if on() { PRESSED } else { "" })
+                                        })
+                                        .dyn_attr("aria-pressed", move || Some(on().to_string()))
+                                        .on("click", move |_| {
+                                            hide.update(|x| *x = if *x == hd { Hide::None } else { hd })
+                                        })
+                                        .dyn_text(move || {
+                                            format!("{name}を{}", if on() { "見る" } else { "隠す" })
+                                        })
+                                        .into()
+                                })
+                                .collect(),
+                        ),
+                ),
+        )
+        .dyn_view(move || {
+            let gs = groups.get();
+            untrack(|| {
+                many(gs.into_iter().map(|g| {
+                    let empty = g.words.is_empty();
+                    let len = g.words.len();
+                    many([
+                        g.title
+                            .clone()
+                            .map(|t| {
+                                el("h2")
+                                    .class("flex flex-wrap items-baseline gap-x-2 bg-stone-100 px-4 py-2 font-bold")
+                                    .attr("data-testid", "list-group")
+                                    .text(&t)
+                                    .child(
+                                        el("span")
+                                            .class("text-sm font-normal text-stone-500")
+                                            .text(&format!("{}（{len} 語）", g.sub)),
+                                    )
+                            })
+                            .into(),
+                        el("ul")
+                            .class("divide-y divide-stone-200 bg-white")
+                            .attr("data-testid", "word-list")
+                            .children(g.words.into_iter().map(row).collect())
+                            .child(empty.then(|| {
+                                el("li")
+                                    .class("p-6 text-center text-stone-500")
+                                    .text("見つかりません")
+                            }))
+                            .into(),
+                    ])
+                }))
+            })
+        })
+        .into()
 }
